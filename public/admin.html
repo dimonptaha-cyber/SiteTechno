@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Администрирование — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; ADMIN // ACCESS CONTROL
+  </div>
+  <h1>Администрирование</h1>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="users">Пользователи</div>
+    <div class="tab" data-tab="roles">Роли и права</div>
+  </div>
+
+  <!-- USERS -->
+  <div class="tab-panel active" id="tab-users">
+    <div class="card">
+      <div class="flex between" style="margin-bottom:.8rem">
+        <h3 style="margin:0">Пользователи</h3>
+        <button class="btn primary" id="btnNewUser">+ Создать пользователя</button>
+      </div>
+      <div id="userTable"></div>
+    </div>
+  </div>
+
+  <!-- ROLES -->
+  <div class="tab-panel" id="tab-roles">
+    <div class="card">
+      <div class="flex between" style="margin-bottom:.8rem">
+        <h3 style="margin:0">Роли</h3>
+        <button class="btn primary" id="btnNewRole">+ Создать роль</button>
+      </div>
+      <p class="muted" style="font-size:.85rem">
+        Назначайте права галочками. Системные роли удалить нельзя; права роли <span class="badge neon">admin</span> зашиты в системе.
+      </p>
+      <div id="rolesGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center;backdrop-filter:blur(6px)">
+  <div class="card" style="width:min(640px,92vw);max-height:88vh;overflow:auto" id="modalBody"></div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+let ROLES = [], PERMS = [], USERS = [];
+
+(async () => {
+  const u = await renderTopbar('admin');
+  if (!u) { location.href = '/login'; return; }
+  if (!u.permissions.includes('users.read') && !u.permissions.includes('roles.read') && !u.permissions.includes('admin.panel')) {
+    document.querySelector('.container').innerHTML = '<div class="empty">Доступ запрещён</div>';
+    return;
+  }
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+  }));
+  await loadAll();
+  renderUsers();
+  renderRoles();
+  document.getElementById('btnNewUser').onclick = () => editUser(null);
+  document.getElementById('btnNewRole').onclick = () => editRole(null);
+})();
+
+async function loadAll() {
+  try {
+    [USERS, ROLES, PERMS] = await Promise.all([
+      Auth.has('users.read') ? API.get('/api/users') : [],
+      Auth.has('roles.read') ? API.get('/api/roles') : [],
+      Auth.has('roles.read') ? API.get('/api/roles/permissions') : []
+    ]);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+function renderUsers() {
+  const host = document.getElementById('userTable');
+  if (!Auth.has('users.read')) { host.innerHTML = '<div class="empty">Нет прав</div>'; return; }
+  if (!USERS.length) { host.innerHTML = '<div class="empty">Нет пользователей</div>'; return; }
+  host.innerHTML = `<table>
+    <thead><tr><th>#</th><th>Логин</th><th>ФИО</th><th>E-mail</th><th>Роль</th><th>Активен</th><th>Создан</th><th></th></tr></thead>
+    <tbody>${USERS.map(u => `
+      <tr>
+        <td>${u.id}</td>
+        <td><b style="color:var(--neon)">${escapeHtml(u.username)}</b></td>
+        <td>${escapeHtml(u.full_name||'—')}</td>
+        <td>${escapeHtml(u.email||'—')}</td>
+        <td><span class="badge neon">${escapeHtml(u.role_display)}</span></td>
+        <td>${u.is_active?'<span class="badge ok">да</span>':'<span class="badge err">нет</span>'}</td>
+        <td>${escapeHtml((u.created_at||'').slice(0,16))}</td>
+        <td>
+          ${Auth.has('users.update')?`<button class="btn sm" onclick="editUser(${u.id})">Изм.</button>`:''}
+          ${Auth.has('users.delete')?`<button class="btn sm danger" onclick="delUser(${u.id})">×</button>`:''}
+        </td>
+      </tr>`).join('')}
+    </tbody></table>`;
+}
+
+function editUser(id) {
+  const u = USERS.find(x => x.id === id);
+  const isNew = !u;
+  showModal(`
+    <h2>${isNew ? 'Новый пользователь' : 'Изменить: ' + escapeHtml(u.username)}</h2>
+    <form id="userForm">
+      ${isNew ? `<div class="field"><label>Логин</label><input name="username" required></div>` : ''}
+      <div class="field"><label>ФИО</label><input name="full_name" value="${escapeHtml(u?.full_name||'')}"></div>
+      <div class="field"><label>E-mail</label><input type="email" name="email" value="${escapeHtml(u?.email||'')}"></div>
+      <div class="field"><label>Пароль ${isNew?'':'(оставьте пустым, чтобы не менять)'}</label>
+        <input type="password" name="password" ${isNew?'required minlength="6"':''}></div>
+      <div class="field"><label>Роль</label>
+        <select name="role_id" required>${ROLES.map(r =>
+          `<option value="${r.id}" ${u && u.role_id===r.id?'selected':''}>${escapeHtml(r.display_name)}</option>`).join('')}</select></div>
+      ${!isNew ? `<div class="field"><label>Активен</label>
+        <select name="is_active"><option value="1" ${u.is_active?'selected':''}>Да</option><option value="0" ${!u.is_active?'selected':''}>Нет</option></select></div>` : ''}
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">${isNew?'Создать':'Сохранить'}</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('userForm').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    if (data.is_active !== undefined) data.is_active = data.is_active === '1';
+    if (data.role_id) data.role_id = Number(data.role_id);
+    if (!data.password) delete data.password;
+    try {
+      if (isNew) await API.post('/api/users', data);
+      else       await API.put('/api/users/' + u.id, data);
+      toast('Сохранено', 'ok');
+      closeModal();
+      USERS = await API.get('/api/users');
+      renderUsers();
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+async function delUser(id) {
+  if (!confirm('Удалить пользователя?')) return;
+  try {
+    await API.del('/api/users/' + id);
+    USERS = await API.get('/api/users');
+    renderUsers();
+    toast('Удалён', 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+function renderRoles() {
+  const host = document.getElementById('rolesGrid');
+  if (!Auth.has('roles.read')) { host.innerHTML = '<div class="empty">Нет прав</div>'; return; }
+  host.innerHTML = `<div class="grid cols-2">${ROLES.map(r => `
+    <div class="card ${r.is_system?'':'warn'}">
+      <div class="flex between">
+        <div>
+          <div class="card-title">// ${escapeHtml(r.name)} ${r.is_system?'<span class="badge ok">system</span>':'<span class="badge warn">custom</span>'}</div>
+          <h3>${escapeHtml(r.display_name)}</h3>
+          <p class="muted" style="font-size:.85rem;margin:.3rem 0 .6rem">${escapeHtml(r.description||'')}</p>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:.6rem">
+        ${r.permissions.map(p => `<span class="badge neon" title="${escapeHtml(p.description)}">${p.code}</span>`).join('') || '<span class="muted">— нет прав —</span>'}
+      </div>
+      <div class="flex">
+        ${Auth.has('roles.update')&&r.name!=='admin'?`<button class="btn sm" onclick="editRole(${r.id})">Права / название</button>`:''}
+        ${Auth.has('roles.delete')&&!r.is_system?`<button class="btn sm danger" onclick="delRole(${r.id})">Удалить</button>`:''}
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+function editRole(id) {
+  const r = ROLES.find(x => x.id === id);
+  const isNew = !r;
+  const groups = {};
+  PERMS.forEach(p => {
+    const k = p.code.split('.')[0];
+    (groups[k] = groups[k] || []).push(p);
+  });
+  showModal(`
+    <h2>${isNew?'Новая роль':'Изменить роль: ' + escapeHtml(r.display_name)}</h2>
+    <form id="roleForm">
+      ${isNew?`<div class="field"><label>Системное имя (латиница)</label><input name="name" required pattern="^[a-z_][a-z0-9_]*$"></div>`:''}
+      <div class="field"><label>Название</label><input name="display_name" value="${escapeHtml(r?.display_name||'')}" required></div>
+      <div class="field"><label>Описание</label><textarea name="description">${escapeHtml(r?.description||'')}</textarea></div>
+      <div class="field">
+        <label>Права</label>
+        ${Object.entries(groups).map(([g, list]) => `
+          <div style="margin:.5rem 0;padding:.6rem;border:1px solid var(--line);border-radius:6px">
+            <div class="card-title" style="margin-bottom:.4rem">// ${g}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.3rem">
+              ${list.map(p => {
+                const checked = r ? r.permissions.some(rp => rp.code === p.code) : false;
+                return `<label style="text-transform:none;letter-spacing:0;font-family:var(--mono);font-size:.82rem;color:var(--text);cursor:pointer">
+                  <input type="checkbox" name="perm" value="${p.code}" ${checked?'checked':''} style="width:auto;margin-right:6px">
+                  <b style="color:var(--neon)">${p.code}</b> — ${escapeHtml(p.description)}
+                </label>`;
+              }).join('')}
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">${isNew?'Создать':'Сохранить'}</button>
+      </div>
+    </form>`);
+  document.getElementById('roleForm').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const codes = fd.getAll('perm');
+    const data = {
+      name: fd.get('name'),
+      display_name: fd.get('display_name'),
+      description: fd.get('description') || '',
+      permission_codes: codes
+    };
+    if (!isNew) delete data.name;
+    try {
+      if (isNew) await API.post('/api/roles', data);
+      else       await API.put('/api/roles/' + r.id, data);
+      toast('Сохранено', 'ok');
+      closeModal();
+      ROLES = await API.get('/api/roles');
+      renderRoles();
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+async function delRole(id) {
+  if (!confirm('Удалить роль?')) return;
+  try {
+    await API.del('/api/roles/' + id);
+    ROLES = await API.get('/api/roles');
+    renderRoles();
+    toast('Удалена', 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+function showModal(html) {
+  const m = document.getElementById('modal');
+  m.style.display = 'flex';
+  document.getElementById('modalBody').innerHTML = html;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+}
+function closeModal() {
+  document.getElementById('modal').style.display = 'none';
+  document.getElementById('modalBody').innerHTML = '';
+}
+</script>
+</body>
+</html>

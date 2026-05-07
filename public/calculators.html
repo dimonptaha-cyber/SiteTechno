@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Калькуляторы — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; CALCULATORS // PROCESSING TIME
+  </div>
+  <h1>Калькуляторы операций</h1>
+  <p class="muted">Расчёт основного времени T<sub>о</sub> для всех видов обработки. Подача формул и режимов резания согласно справочной литературе.</p>
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-tab="machining">Механика</div>
+    <div class="tab" data-tab="welding">Сварка</div>
+    <div class="tab" data-tab="assembly">Сборка</div>
+    <div class="tab" data-tab="blank">Заготовка</div>
+    <div class="tab" data-tab="aux">Нормирование</div>
+  </div>
+
+  <!-- ============ МЕХАНИКА ============ -->
+  <div class="tab-panel active" id="tab-machining">
+    <div class="grid cols-2">
+
+      <!-- TURNING -->
+      <div class="card">
+        <h3>Точение / Растачивание</h3>
+        <div class="formula">T_o = (L + y + Δ) · i / (n · S)</div>
+        <form data-calc="/api/calc/turning">
+          <div class="field-row">
+            <div><label>L, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>Проходов i</label><input name="i" type="number" step="1" value="1"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>D, мм</label><input name="D" type="number" step="any"></div>
+            <div><label>Vc, м/мин</label><input name="Vc" type="number" step="any"></div>
+            <div><label>n, об/мин</label><input name="n" type="number" step="any"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>S, мм/об</label><input name="S" type="number" step="any" required></div>
+            <div><label>y, мм</label><input name="y" type="number" step="any" value="2"></div>
+            <div><label>Δ, мм</label><input name="delta" type="number" step="any" value="1"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- DRILLING -->
+      <div class="card">
+        <h3>Сверление</h3>
+        <div class="formula">T_o = (L + L1 + L2) / (n · S)</div>
+        <form data-calc="/api/calc/drilling">
+          <div class="field-row three">
+            <div><label>L, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>D, мм</label><input name="D" type="number" step="any" required></div>
+            <div><label>L2, мм</label><input name="L2" type="number" step="any" value="2"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>Vc, м/мин</label><input name="Vc" type="number" step="any"></div>
+            <div><label>n, об/мин</label><input name="n" type="number" step="any"></div>
+            <div><label>S, мм/об</label><input name="S" type="number" step="any" required></div>
+          </div>
+          <div class="field"><label>Угол φ, град</label><input name="phi" type="number" step="any" value="59"></div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- MILLING -->
+      <div class="card">
+        <h3>Фрезерование</h3>
+        <div class="formula">T_o = (L + L1 + L2)·i / (Sz · z · n)</div>
+        <form data-calc="/api/calc/milling">
+          <div class="field-row three">
+            <div><label>L, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>D фрезы, мм</label><input name="D" type="number" step="any" required></div>
+            <div><label>z (зубьев)</label><input name="z" type="number" step="1" required></div>
+          </div>
+          <div class="field-row three">
+            <div><label>Sz, мм/зуб</label><input name="Sz" type="number" step="any" required></div>
+            <div><label>Vc, м/мин</label><input name="Vc" type="number" step="any"></div>
+            <div><label>n, об/мин</label><input name="n" type="number" step="any"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>t (глубина), мм</label><input name="t" type="number" step="any"></div>
+            <div><label>Тип</label>
+              <select name="mode">
+                <option value="face">Торцевое</option>
+                <option value="end">Концевое</option>
+                <option value="slot">Пазовое</option>
+              </select>
+            </div>
+            <div><label>i проходов</label><input name="i" type="number" step="1" value="1"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- GRINDING -->
+      <div class="card">
+        <h3>Шлифование</h3>
+        <div class="formula">Кр.: T_o = L·h·K / (n_д·S_пр·t) | Пл.: T_o = L·B·i·K / (1000·Vs·S)</div>
+        <form data-calc="/api/calc/grinding">
+          <div class="field-row">
+            <div><label>Тип</label>
+              <select name="type" id="g-type">
+                <option value="cylindrical">Круглое наружное</option>
+                <option value="surface">Плоское</option>
+              </select>
+            </div>
+            <div><label>K (выхаживание)</label><input name="K" type="number" step="any" value="1.2"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>L, мм</label><input name="L" type="number" step="any"></div>
+            <div><label>h припуск, мм</label><input name="h" type="number" step="any"></div>
+            <div><label>t, мм/проход</label><input name="t" type="number" step="any"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>S_пр, мм/об (кругл.)</label><input name="Spr" type="number" step="any"></div>
+            <div><label>n_детали, об/мин</label><input name="n_detail" type="number" step="any"></div>
+            <div><label>B, мм (плоск.)</label><input name="B" type="number" step="any"></div>
+          </div>
+          <div class="field-row">
+            <div><label>Vs, м/мин (плоск.)</label><input name="Vs" type="number" step="any"></div>
+            <div><label>S, мм/ход (плоск.)</label><input name="S" type="number" step="any"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- REAMING -->
+      <div class="card">
+        <h3>Зенкерование / Развёртывание</h3>
+        <div class="formula">T_o = (L + L1 + L2) / (n · S)</div>
+        <form data-calc="/api/calc/reaming">
+          <div class="field-row three">
+            <div><label>L, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>D, мм</label><input name="D" type="number" step="any" required></div>
+            <div><label>S, мм/об</label><input name="S" type="number" step="any" required></div>
+          </div>
+          <div class="field-row three">
+            <div><label>Vc, м/мин</label><input name="Vc" type="number" step="any"></div>
+            <div><label>n, об/мин</label><input name="n" type="number" step="any"></div>
+            <div><label>L1+L2, мм</label><input name="L1" type="number" step="any" value="3"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- THREADING -->
+      <div class="card">
+        <h3>Резьбонарезание (метчик / резец)</h3>
+        <div class="formula">T_o = ( L/(n·P) + L/(n_обр·P) ) · i</div>
+        <form data-calc="/api/calc/threading">
+          <div class="field-row three">
+            <div><label>L резьбы, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>P шаг, мм</label><input name="P" type="number" step="any" required></div>
+            <div><label>i проходов</label><input name="i" type="number" step="1" value="1"></div>
+          </div>
+          <div class="field-row">
+            <div><label>n прямой, об/мин</label><input name="n" type="number" step="any" required></div>
+            <div><label>n обратный, об/мин</label><input name="n_back" type="number" step="any"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- BROACHING -->
+      <div class="card">
+        <h3>Протягивание</h3>
+        <div class="formula">T_o = (L_p · q) / (1000 · V_p · K)</div>
+        <form data-calc="/api/calc/broaching">
+          <div class="field-row three">
+            <div><label>L_p, мм</label><input name="Lp" type="number" step="any" required></div>
+            <div><label>V_p, м/мин</label><input name="Vp" type="number" step="any" required></div>
+            <div><label>q (проходов)</label><input name="q" type="number" step="any" value="1"></div>
+          </div>
+          <div class="field"><label>K (КПД)</label><input name="K" type="number" step="any" value="0.7"></div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- GEAR HOBBING -->
+      <div class="card">
+        <h3>Зубонарезание (червячная фреза)</h3>
+        <div class="formula">T_o = (B + L1)·z / (S_o · n_фр · k)</div>
+        <form data-calc="/api/calc/gear-hobbing">
+          <div class="field-row three">
+            <div><label>B, мм</label><input name="B" type="number" step="any" required></div>
+            <div><label>L1, мм</label><input name="L1" type="number" step="any" value="5"></div>
+            <div><label>z зубьев</label><input name="z" type="number" step="1" required></div>
+          </div>
+          <div class="field-row three">
+            <div><label>S_o, мм/об</label><input name="So" type="number" step="any" required></div>
+            <div><label>n фрезы, об/мин</label><input name="n_fr" type="number" step="any" required></div>
+            <div><label>k заходов</label><input name="k" type="number" step="1" value="1"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <!-- CUTTING MODES -->
+      <div class="card">
+        <h3>Режимы резания: n / Vc / N / Mк</h3>
+        <div class="formula">n = 1000·Vc/(π·D); Vc = π·D·n/1000; Pz, N, Mк</div>
+        <form data-calc="/api/calc/cutting-modes">
+          <div class="field-row three">
+            <div><label>D, мм</label><input name="D" type="number" step="any" required></div>
+            <div><label>Vc, м/мин</label><input name="Vc" type="number" step="any"></div>
+            <div><label>n, об/мин</label><input name="n" type="number" step="any"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>t, мм</label><input name="t" type="number" step="any"></div>
+            <div><label>S, мм/об</label><input name="S" type="number" step="any"></div>
+            <div><label>Kp</label><input name="Kp" type="number" step="any" value="1"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ СВАРКА ============ -->
+  <div class="tab-panel" id="tab-welding">
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>Дуговая сварка (по сечению шва)</h3>
+        <div class="formula">T_o = 60·F·L·γ·k_pos / (α_н·I)</div>
+        <form data-calc="/api/calc/welding-arc">
+          <div class="field-row three">
+            <div><label>F, мм²</label><input name="F" type="number" step="any" required></div>
+            <div><label>L шва, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>γ, г/см³</label><input name="gamma" type="number" step="any" value="7.85"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>α_н, г/(А·ч)</label><input name="alpha" type="number" step="any" value="9.5" required></div>
+            <div><label>I, А</label><input name="I" type="number" step="any" required></div>
+            <div><label>k позиции</label><input name="k_pos" type="number" step="any" value="1"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <div class="card">
+        <h3>Сварка по скорости</h3>
+        <div class="formula">T_o = L / V_св · n_швов</div>
+        <form data-calc="/api/calc/welding-speed">
+          <div class="field-row three">
+            <div><label>L шва, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>V, м/ч</label><input name="V" type="number" step="any" required></div>
+            <div><label>швов</label><input name="seams" type="number" step="1" value="1"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+
+      <div class="card">
+        <h3>Точечная сварка</h3>
+        <div class="formula">T_o = N · t_цикла</div>
+        <form data-calc="/api/calc/welding-spot">
+          <div class="field-row">
+            <div><label>N точек</label><input name="N" type="number" step="1" required></div>
+            <div><label>t цикла, сек</label><input name="cycle" type="number" step="any" value="1.5"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ СБОРКА ============ -->
+  <div class="tab-panel" id="tab-assembly">
+    <div class="card">
+      <h3>Микроэлементное нормирование сборки</h3>
+      <p class="muted">Добавляйте операции из справочника. Норма автоматически подставится; можно ввести свою.</p>
+      <div id="asmList"></div>
+      <div class="flex" style="margin-top:.6rem">
+        <button class="btn sm" id="asmAdd">+ Операция</button>
+        <button class="btn primary" id="asmCalc">Рассчитать →</button>
+      </div>
+      <div class="result-box" id="asmResult"></div>
+    </div>
+  </div>
+
+  <!-- ============ ЗАГОТОВКА ============ -->
+  <div class="tab-panel" id="tab-blank">
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>Резка пилой / отрезным кругом</h3>
+        <div class="formula">T_o = L / S_min · n_резов</div>
+        <form data-calc="/api/calc/cutting-saw">
+          <div class="field-row three">
+            <div><label>D / толщина, мм</label><input name="D" type="number" step="any"></div>
+            <div><label>S, мм/мин</label><input name="Sm" type="number" step="any" required></div>
+            <div><label>Резов</label><input name="cuts" type="number" step="1" value="1"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+      <div class="card">
+        <h3>Газовая / плазменная / лазерная резка</h3>
+        <div class="formula">T_o = L / V_рез + n·t_прокола</div>
+        <form data-calc="/api/calc/cutting-thermal">
+          <div class="field-row three">
+            <div><label>L, мм</label><input name="L" type="number" step="any" required></div>
+            <div><label>V, мм/мин</label><input name="V" type="number" step="any" required></div>
+            <div><label>проколов</label><input name="pierces" type="number" step="1" value="0"></div>
+          </div>
+          <div class="field"><label>t прокола, сек</label><input name="t_pierce" type="number" step="any" value="1.5"></div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+      <div class="card">
+        <h3>Штамповка / Гибка</h3>
+        <div class="formula">T_o = N · t_цикла</div>
+        <form data-calc="/api/calc/stamping">
+          <div class="field-row">
+            <div><label>N штук</label><input name="N" type="number" step="1" required></div>
+            <div><label>цикл, сек</label><input name="cycle" type="number" step="any" value="3"></div>
+          </div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+      <div class="card">
+        <h3>Расчёт массы заготовки</h3>
+        <div class="formula">m = ρ · V</div>
+        <form data-calc="/api/calc/blank-mass">
+          <div class="field-row">
+            <div><label>Форма</label>
+              <select name="shape">
+                <option value="cylinder">Цилиндр (D·L)</option>
+                <option value="tube">Труба (D, d, L)</option>
+                <option value="box">Брус (a·b·L)</option>
+                <option value="sheet">Лист (a·b·s)</option>
+              </select>
+            </div>
+            <div><label>ρ, г/см³</label><input name="rho" type="number" step="any" value="7.85"></div>
+          </div>
+          <div class="field-row three">
+            <div><label>D / a, мм</label><input name="D" type="number" step="any"></div>
+            <div><label>d / b, мм</label><input name="d" type="number" step="any"></div>
+            <div><label>L / s, мм</label><input name="L" type="number" step="any"></div>
+          </div>
+          <div class="field-row">
+            <div><label>a, мм (для бруса/листа)</label><input name="a" type="number" step="any"></div>
+            <div><label>b, мм (для бруса/листа)</label><input name="b" type="number" step="any"></div>
+          </div>
+          <div class="field"><label>s, мм (для листа)</label><input name="s" type="number" step="any"></div>
+          <button class="btn primary">Рассчитать →</button>
+        </form>
+        <div class="result-box" data-result></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ НОРМИРОВАНИЕ ============ -->
+  <div class="tab-panel" id="tab-aux">
+    <div class="card">
+      <h3>Штучное и штучно-калькуляционное время</h3>
+      <div class="formula">T_шт = T_оп·(1 + k_обс + k_отд);  T_шк = T_шт + T_пз / N</div>
+      <form data-calc="/api/calc/piece-time">
+        <div class="field-row three">
+          <div><label>T основного, мин</label><input name="t_main" type="number" step="any" required></div>
+          <div><label>T вспом., мин</label><input name="t_aux" type="number" step="any" value="0"></div>
+          <div><label>T_пз, мин</label><input name="t_pz" type="number" step="any" value="0"></div>
+        </div>
+        <div class="field-row three">
+          <div><label>k обслуж.</label><input name="k_obs" type="number" step="any" value="0.04"></div>
+          <div><label>k отдыха</label><input name="k_otd" type="number" step="any" value="0.05"></div>
+          <div><label>N партии</label><input name="N" type="number" step="1" value="1"></div>
+        </div>
+        <button class="btn primary">Рассчитать →</button>
+      </form>
+      <div class="result-box" data-result></div>
+    </div>
+  </div>
+
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+(async () => {
+  await renderTopbar('calculators');
+
+  // tabs
+  const tabs = document.querySelectorAll('.tab');
+  tabs.forEach(t => t.addEventListener('click', () => {
+    tabs.forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+    history.replaceState(null, '', '#' + t.dataset.tab);
+  }));
+  if (location.hash) {
+    const t = document.querySelector(`.tab[data-tab="${location.hash.slice(1)}"]`);
+    if (t) t.click();
+  }
+
+  // generic calc forms
+  document.querySelectorAll('form[data-calc]').forEach(form => {
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const url = form.dataset.calc;
+      const data = {};
+      form.querySelectorAll('input,select').forEach(i => {
+        if (i.value === '' || i.value == null) return;
+        data[i.name] = i.type === 'number' ? Number(i.value) : i.value;
+      });
+      const out = form.parentElement.querySelector('[data-result]');
+      out.textContent = '> ВЫЧИСЛЕНИЕ…';
+      try {
+        const r = await API.post(url, data);
+        out.innerHTML = formatResult(r);
+      } catch (err) {
+        out.textContent = '✕ ' + err.message;
+      }
+    });
+  });
+
+  function formatResult(r) {
+    const order = ['t_main_min', 't_main_sec', 'n', 'Vc', 'Smin', 'Lcalc', 'L1',
+                   'feed_per_min', 'Pz_N', 'N_kW', 'Mk_Nm', 'V_cm3', 'mass_kg', 'mass_g',
+                   'passes', 'deposited_g', 't_op', 't_obs', 't_otd', 't_pcs', 't_pcs_calc'];
+    const labels = {
+      t_main_min: 'T осн., мин', t_main_sec: 'T осн., сек',
+      n: 'n, об/мин', Vc: 'Vc, м/мин', Smin: 'S мин, мм/мин',
+      Lcalc: 'L расч., мм', L1: 'L1, мм', feed_per_min: 'Подача, мм/мин',
+      Pz_N: 'Pz, Н', N_kW: 'N, кВт', Mk_Nm: 'Mк, Н·м',
+      V_cm3: 'V, см³', mass_kg: 'm, кг', mass_g: 'm, г',
+      passes: 'Проходов', deposited_g: 'Наплавлено, г',
+      t_op: 'T_оп, мин', t_obs: 'T_обсл, мин', t_otd: 'T_отд, мин',
+      t_pcs: 'T_шт, мин', t_pcs_calc: 'T_шк, мин'
+    };
+    let html = '';
+    order.forEach(k => {
+      if (r[k] !== undefined && r[k] !== null) {
+        html += `<div><span style="color:var(--text-mute)">${labels[k]||k}:</span> <b style="color:var(--neon)">${r[k]}</b></div>`;
+      }
+    });
+    if (r.formula) html += `<div style="margin-top:.5rem;color:var(--neon-4)">${escapeHtml(r.formula)}</div>`;
+    return html || '<pre style="margin:0">' + escapeHtml(JSON.stringify(r, null, 2)) + '</pre>';
+  }
+
+  // ===== Assembly multi-row =====
+  const ASM_OPTS = [
+    ['установка_детали_до_5кг', 'Установка детали до 5 кг'],
+    ['установка_детали_5_15кг', 'Установка детали 5–15 кг'],
+    ['установка_детали_свыше_15кг', 'Установка детали свыше 15 кг'],
+    ['болт_М6_М10_закрутить', 'Закрутить болт M6–M10'],
+    ['болт_М12_М16_закрутить', 'Закрутить болт M12–M16'],
+    ['болт_М18_М24_закрутить', 'Закрутить болт M18–M24'],
+    ['гайка_закрутить_от_руки', 'Гайка от руки'],
+    ['гайка_динамометрический_ключ', 'Гайка динамометрическим ключом'],
+    ['штифт_запрессовать', 'Запрессовать штифт'],
+    ['подшипник_напрессовать', 'Напрессовать подшипник'],
+    ['регулировка_зазора', 'Регулировка зазора'],
+    ['смазка_узла', 'Смазка узла'],
+    ['контроль_замером', 'Контрольный замер']
+  ];
+  const asmList = document.getElementById('asmList');
+  function addAsmRow() {
+    const row = el(`
+      <div class="field-row three" style="margin-bottom:.5rem">
+        <select name="code">${ASM_OPTS.map(o => `<option value="${o[0]}">${o[1]}</option>`).join('')}</select>
+        <input type="number" name="qty" min="1" step="1" value="1" placeholder="кол-во">
+        <button type="button" class="btn sm danger">×</button>
+      </div>`);
+    row.querySelector('button').onclick = () => row.remove();
+    asmList.appendChild(row);
+  }
+  document.getElementById('asmAdd').onclick = addAsmRow;
+  addAsmRow(); addAsmRow();
+  document.getElementById('asmCalc').onclick = async () => {
+    const ops = [...asmList.children].map(r => ({
+      code: r.querySelector('[name=code]').value,
+      qty: Number(r.querySelector('[name=qty]').value) || 1
+    }));
+    const out = document.getElementById('asmResult');
+    out.textContent = '> ВЫЧИСЛЕНИЕ…';
+    try {
+      const r = await API.post('/api/calc/assembly', { operations: ops });
+      out.innerHTML = `
+        <div>T осн.: <b style="color:var(--neon)">${r.t_main_min} мин</b> (${r.t_main_sec} сек)</div>
+        <hr>
+        <table><thead><tr><th>Операция</th><th>Кол-во</th><th>Норма</th><th>Время</th></tr></thead>
+        <tbody>${r.operations.map(o => `
+          <tr><td>${escapeHtml(ASM_OPTS.find(x => x[0]===o.code)?.[1] || o.code)}</td>
+              <td>${o.qty}</td><td>${o.norm_min}</td><td>${o.t_min}</td></tr>`).join('')}
+        </tbody></table>`;
+    } catch (e) { out.textContent = '✕ ' + e.message; }
+  };
+})();
+</script>
+</body>
+</html>

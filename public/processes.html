@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Техпроцессы — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; PROCESSES // ROUTING
+  </div>
+  <h1>Технологические процессы</h1>
+
+  <div class="card">
+    <div class="flex between" style="margin-bottom:.8rem">
+      <input id="filter" placeholder="Поиск по названию / детали / материалу" style="max-width:360px">
+      <button class="btn primary" id="add">+ Новый ТП</button>
+    </div>
+    <div id="tbl"></div>
+  </div>
+</div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center">
+  <div class="card" style="width:min(560px,92vw)" id="modalBody"></div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+let LIST = [];
+(async () => {
+  const u = await renderTopbar('processes');
+  if (!u) { location.href = '/login'; return; }
+  document.getElementById('add').onclick = create;
+  document.getElementById('filter').oninput = render;
+  await load();
+})();
+
+async function load() {
+  try { LIST = await API.get('/api/processes'); render(); }
+  catch (e) { document.getElementById('tbl').innerHTML = `<div class="empty">${e.message}</div>`; }
+}
+
+function render() {
+  const q = document.getElementById('filter').value.toLowerCase();
+  const list = LIST.filter(p => !q ||
+    [p.title, p.part_name, p.part_number, p.material].some(s => (s||'').toLowerCase().includes(q)));
+  if (!list.length) { document.getElementById('tbl').innerHTML = '<div class="empty">Нет ТП</div>'; return; }
+  document.getElementById('tbl').innerHTML = `<table>
+    <thead><tr><th>#</th><th>Название</th><th>Деталь</th><th>Обозн.</th><th>Материал</th><th>Заготовка</th><th>Автор</th><th>Статус</th><th>Обновл.</th><th></th></tr></thead>
+    <tbody>${list.map(p => `
+      <tr>
+        <td>${p.id}</td>
+        <td><b style="color:var(--neon)">${escapeHtml(p.title)}</b></td>
+        <td>${escapeHtml(p.part_name||'—')}</td>
+        <td>${escapeHtml(p.part_number||'—')}</td>
+        <td>${escapeHtml(p.material||'—')}</td>
+        <td>${escapeHtml(p.blank_type||'—')}</td>
+        <td>${escapeHtml(p.owner_name)}</td>
+        <td><span class="badge ${p.status==='approved'?'ok':p.status==='review'?'warn':''}">${p.status}</span></td>
+        <td>${escapeHtml((p.updated_at||'').slice(0,16))}</td>
+        <td><a class="btn sm" href="/process?id=${p.id}">Открыть →</a></td>
+      </tr>`).join('')}
+    </tbody></table>`;
+}
+
+function create() {
+  showModal(`
+    <h2>Новый техпроцесс</h2>
+    <form id="f">
+      <div class="field"><label>Название</label><input name="title" required></div>
+      <div class="field-row">
+        <div><label>Деталь</label><input name="part_name"></div>
+        <div><label>Обозначение</label><input name="part_number"></div>
+      </div>
+      <div class="field-row">
+        <div><label>Материал</label><input name="material"></div>
+        <div><label>Тип заготовки</label><input name="blank_type" placeholder="прокат / поковка / отливка / лист"></div>
+      </div>
+      <div class="field"><label>Описание</label><textarea name="description"></textarea></div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">Создать →</button>
+      </div>
+    </form>`);
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      const r = await API.post('/api/processes', data);
+      closeModal();
+      location.href = '/process?id=' + r.id;
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+function showModal(html) {
+  const m = document.getElementById('modal');
+  m.style.display = 'flex';
+  document.getElementById('modalBody').innerHTML = html;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+}
+function closeModal() { document.getElementById('modal').style.display = 'none'; }
+</script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Кабинет — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; PERSONAL // DASHBOARD
+  </div>
+  <h1 id="hello">Кабинет</h1>
+
+  <div class="grid cols-4">
+    <div class="card"><div class="card-title">Роль</div><div class="card-value mono" id="role">—</div></div>
+    <div class="card"><div class="card-title">Привилегий</div><div class="card-value mono" id="perms">0</div></div>
+    <div class="card"><div class="card-title">Моих ТП</div><div class="card-value mono" id="myProc">0</div></div>
+    <div class="card"><div class="card-title">Всего ТП в БД</div><div class="card-value mono" id="allProc">—</div></div>
+  </div>
+
+  <div class="spacer-v"></div>
+  <h2>Быстрые действия</h2>
+  <div class="grid cols-4">
+    <a class="feature" href="/calculators"><div class="ic">// CALC</div><h3>Калькуляторы</h3><p>Расчёт основного времени операций</p></a>
+    <a class="feature" href="/processes"><div class="ic">// PROCESS</div><h3>Техпроцессы</h3><p>Создание и редактирование</p></a>
+    <a class="feature" href="/materials"><div class="ic">// REF</div><h3>Материалы</h3><p>Справочник марок и свойств</p></a>
+    <a class="feature" href="/admin" id="adminTile" style="display:none"><div class="ic">// ADMIN</div><h3>Администрирование</h3><p>Пользователи, роли, права</p></a>
+  </div>
+
+  <div class="spacer-v"></div>
+  <h2>Мои привилегии</h2>
+  <div class="card">
+    <div id="permList" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+  </div>
+
+  <div class="spacer-v"></div>
+  <h2>Последние техпроцессы</h2>
+  <div class="card">
+    <div id="procList"><div class="empty">Загрузка…</div></div>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+(async () => {
+  const u = await renderTopbar();
+  if (!u) { location.href = '/login'; return; }
+
+  document.getElementById('hello').textContent = `Здравствуйте, ${u.full_name || u.username}`;
+  document.getElementById('role').textContent = u.role.display;
+  document.getElementById('perms').textContent = u.permissions.length;
+
+  const pl = document.getElementById('permList');
+  pl.innerHTML = u.permissions.map(p => `<span class="badge neon">${p}</span>`).join('');
+
+  if (u.permissions.includes('admin.panel') ||
+      u.permissions.includes('users.read') ||
+      u.permissions.includes('roles.read')) {
+    document.getElementById('adminTile').style.display = '';
+  }
+
+  try {
+    const procs = await API.get('/api/processes');
+    document.getElementById('myProc').textContent = procs.filter(p => p.owner_id === u.id).length;
+    document.getElementById('allProc').textContent = procs.length;
+    const list = document.getElementById('procList');
+    if (!procs.length) { list.innerHTML = '<div class="empty">Пока нет техпроцессов</div>'; return; }
+    list.innerHTML = `<table>
+      <thead><tr><th>#</th><th>Название</th><th>Деталь</th><th>Материал</th><th>Автор</th><th>Статус</th><th></th></tr></thead>
+      <tbody>${procs.slice(0, 8).map(p => `
+        <tr>
+          <td>${p.id}</td>
+          <td>${escapeHtml(p.title)}</td>
+          <td>${escapeHtml(p.part_name)}</td>
+          <td>${escapeHtml(p.material)}</td>
+          <td>${escapeHtml(p.owner_name)}</td>
+          <td><span class="badge ${p.status==='approved'?'ok':p.status==='review'?'warn':''}">${p.status}</span></td>
+          <td><a class="btn sm" href="/process?id=${p.id}">Открыть →</a></td>
+        </tr>`).join('')}
+      </tbody></table>`;
+  } catch (e) {
+    document.getElementById('procList').innerHTML = `<div class="empty">${e.message}</div>`;
+  }
+})();
+</script>
+</body>
+</html>

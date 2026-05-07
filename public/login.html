@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Вход — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.75rem;margin-bottom:.4rem;">
+      &gt; AUTH // LOGIN
+    </div>
+    <h2 style="margin-bottom:1.4rem">Вход в систему</h2>
+    <form id="form">
+      <div class="field">
+        <label>Логин</label>
+        <input name="username" required autofocus />
+      </div>
+      <div class="field">
+        <label>Пароль</label>
+        <input type="password" name="password" required />
+      </div>
+      <button class="btn primary" style="width:100%">Войти →</button>
+    </form>
+    <p class="muted" style="margin-top:1rem;font-size:.85rem">
+      Нет аккаунта? <a href="/register">Зарегистрироваться</a>
+    </p>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  renderTopbar();
+  document.getElementById('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const body = Object.fromEntries(fd.entries());
+    try {
+      const r = await API.post('/api/auth/login', body);
+      if (r.token) localStorage.setItem('token', r.token);
+      toast('Добро пожаловать в систему', 'ok');
+      setTimeout(() => location.href = '/dashboard', 400);
+    } catch (err) { toast(err.message, 'err'); }
+  });
+</script>
+</body>
+</html>

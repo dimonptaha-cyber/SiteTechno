@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Техпроцесс — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container" id="root">
+  <div class="empty">Загрузка…</div>
+</div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center">
+  <div class="card" style="width:min(720px,94vw);max-height:90vh;overflow:auto" id="modalBody"></div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+const ID = Number(new URL(location.href).searchParams.get('id'));
+let DATA = null, USER = null;
+
+const OP_TYPES = [
+  ['turning', 'Точение / Растачивание', '/api/calc/turning'],
+  ['drilling', 'Сверление', '/api/calc/drilling'],
+  ['milling', 'Фрезерование', '/api/calc/milling'],
+  ['grinding', 'Шлифование', '/api/calc/grinding'],
+  ['reaming', 'Зенкерование / Развёртывание', '/api/calc/reaming'],
+  ['threading', 'Резьбонарезание', '/api/calc/threading'],
+  ['broaching', 'Протягивание', '/api/calc/broaching'],
+  ['gear-hobbing', 'Зубонарезание', '/api/calc/gear-hobbing'],
+  ['welding-arc', 'Дуговая сварка', '/api/calc/welding-arc'],
+  ['welding-speed', 'Сварка по скорости', '/api/calc/welding-speed'],
+  ['welding-spot', 'Точечная сварка', '/api/calc/welding-spot'],
+  ['assembly', 'Сборка', null],
+  ['cutting-saw', 'Резка пилой', '/api/calc/cutting-saw'],
+  ['cutting-thermal', 'Резка термическая', '/api/calc/cutting-thermal'],
+  ['stamping', 'Штамповка / гибка', '/api/calc/stamping'],
+  ['custom', 'Произвольная', null]
+];
+
+(async () => {
+  USER = await renderTopbar('processes');
+  if (!USER) { location.href = '/login'; return; }
+  await load();
+})();
+
+async function load() {
+  try {
+    DATA = await API.get('/api/processes/' + ID);
+    render();
+  } catch (e) {
+    document.getElementById('root').innerHTML = `<div class="empty">${e.message}</div>`;
+  }
+}
+
+function canEdit() {
+  if (!USER || !DATA) return false;
+  if (USER.permissions.includes('processes.update.all')) return true;
+  if (USER.permissions.includes('processes.update.own') && DATA.owner_id === USER.id) return true;
+  return false;
+}
+
+function render() {
+  const editable = canEdit();
+  const root = document.getElementById('root');
+  root.innerHTML = `
+    <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+      &gt; PROCESS // ID ${DATA.id}
+    </div>
+    <div class="flex between">
+      <h1 style="margin-bottom:0">${escapeHtml(DATA.title)}</h1>
+      <div class="flex">
+        <span class="badge ${DATA.status==='approved'?'ok':DATA.status==='review'?'warn':''}">${DATA.status}</span>
+        ${editable ? `<button class="btn sm" id="editHead">Изм. шапку</button>` : ''}
+        ${editable ? `<button class="btn sm" id="changeStatus">Статус →</button>` : ''}
+        ${editable ? `<button class="btn sm danger" id="delProc">Удалить ТП</button>` : ''}
+      </div>
+    </div>
+    <div class="grid cols-4" style="margin-top:.6rem">
+      <div class="card"><div class="card-title">Деталь</div><div class="mono">${escapeHtml(DATA.part_name||'—')}</div></div>
+      <div class="card"><div class="card-title">Обозначение</div><div class="mono">${escapeHtml(DATA.part_number||'—')}</div></div>
+      <div class="card"><div class="card-title">Материал</div><div class="mono">${escapeHtml(DATA.material||'—')}</div></div>
+      <div class="card"><div class="card-title">Заготовка</div><div class="mono">${escapeHtml(DATA.blank_type||'—')}</div></div>
+    </div>
+    ${DATA.description ? `<div class="card" style="margin-top:.8rem"><div class="card-title">Описание</div>${escapeHtml(DATA.description)}</div>` : ''}
+
+    <div class="grid cols-3" style="margin-top:1rem">
+      <div class="card"><div class="card-title">Σ T основное, мин</div><div class="card-value">${fmt(DATA.totals.t_main, 3)}</div></div>
+      <div class="card"><div class="card-title">Σ T вспомог., мин</div><div class="card-value">${fmt(DATA.totals.t_aux, 3)}</div></div>
+      <div class="card"><div class="card-title">Σ T штучное, мин</div><div class="card-value">${fmt(DATA.totals.t_piece, 3)}</div></div>
+    </div>
+
+    <div class="card" style="margin-top:1rem">
+      <div class="flex between">
+        <h2 style="margin:0">Маршрут операций</h2>
+        ${editable ? `<button class="btn primary" id="addOp">+ Операция</button>` : ''}
+      </div>
+      <div id="opTable" style="margin-top:.8rem"></div>
+    </div>
+  `;
+  renderOps();
+  if (editable) {
+    document.getElementById('addOp').onclick = () => editOp(null);
+    document.getElementById('editHead').onclick = editHead;
+    document.getElementById('changeStatus').onclick = changeStatus;
+    document.getElementById('delProc').onclick = delProc;
+  }
+}
+
+function renderOps() {
+  const editable = canEdit();
+  const host = document.getElementById('opTable');
+  if (!DATA.operations.length) { host.innerHTML = '<div class="empty">Операций пока нет</div>'; return; }
+  host.innerHTML = `<table>
+    <thead><tr><th>№</th><th>Тип</th><th>Название</th><th>Оборудование</th><th>Инструмент</th><th>T осн.</th><th>T всп.</th><th>T шт.</th><th></th></tr></thead>
+    <tbody>${DATA.operations.map(o => `
+      <tr>
+        <td>${o.seq}</td>
+        <td><span class="badge neon">${o.op_type}</span></td>
+        <td><b>${escapeHtml(o.name)}</b><div class="muted" style="font-size:.78rem">${escapeHtml(o.notes||'')}</div></td>
+        <td>${escapeHtml(o.equipment||'—')}</td>
+        <td>${escapeHtml(o.tooling||'—')}</td>
+        <td>${fmt(o.t_main, 3)}</td>
+        <td>${fmt(o.t_aux, 3)}</td>
+        <td>${fmt(o.t_piece, 3)}</td>
+        <td>${editable?`
+          <button class="btn sm" onclick="editOp(${o.id})">Изм.</button>
+          <button class="btn sm danger" onclick="delOp(${o.id})">×</button>`:''}</td>
+      </tr>`).join('')}
+    </tbody></table>`;
+}
+
+function editHead() {
+  showModal(`
+    <h2>Изменить шапку</h2>
+    <form id="f">
+      <div class="field"><label>Название</label><input name="title" value="${escapeHtml(DATA.title)}" required></div>
+      <div class="field-row">
+        <div><label>Деталь</label><input name="part_name" value="${escapeHtml(DATA.part_name||'')}"></div>
+        <div><label>Обозначение</label><input name="part_number" value="${escapeHtml(DATA.part_number||'')}"></div>
+      </div>
+      <div class="field-row">
+        <div><label>Материал</label><input name="material" value="${escapeHtml(DATA.material||'')}"></div>
+        <div><label>Заготовка</label><input name="blank_type" value="${escapeHtml(DATA.blank_type||'')}"></div>
+      </div>
+      <div class="field"><label>Описание</label><textarea name="description">${escapeHtml(DATA.description||'')}</textarea></div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">Сохранить</button>
+      </div>
+    </form>`);
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await API.put('/api/processes/' + ID, data);
+      closeModal(); await load(); toast('Сохранено', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+async function changeStatus() {
+  const states = ['draft', 'review', 'approved'];
+  const cur = states.indexOf(DATA.status);
+  const next = states[(cur + 1) % states.length];
+  try {
+    await API.put('/api/processes/' + ID, { status: next });
+    await load(); toast('Статус: ' + next, 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+async function delProc() {
+  if (!confirm('Удалить техпроцесс целиком?')) return;
+  try { await API.del('/api/processes/' + ID); location.href = '/processes'; }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+function editOp(id) {
+  const op = id ? DATA.operations.find(x => x.id === id) : null;
+  const isNew = !op;
+  const params = op ? (op.params || {}) : {};
+  const nextSeq = DATA.operations.length ? Math.max(...DATA.operations.map(o => o.seq)) + 5 : 5;
+  showModal(`
+    <h2>${isNew?'Новая операция':'Изменить операцию'}</h2>
+    <form id="f">
+      <div class="field-row three">
+        <div><label>№ позиции</label><input type="number" step="5" name="seq" value="${op?.seq ?? nextSeq}"></div>
+        <div><label>Тип</label>
+          <select name="op_type" id="op_type">
+            ${OP_TYPES.map(t => `<option value="${t[0]}" ${op?.op_type===t[0]?'selected':''}>${t[1]}</option>`).join('')}
+          </select></div>
+        <div><label>Название</label><input name="name" value="${escapeHtml(op?.name||'')}" required></div>
+      </div>
+      <div class="field-row">
+        <div><label>Оборудование</label><input name="equipment" value="${escapeHtml(op?.equipment||'')}"></div>
+        <div><label>Инструмент / оснастка</label><input name="tooling" value="${escapeHtml(op?.tooling||'')}"></div>
+      </div>
+      <div class="field-row three">
+        <div><label>T основное, мин</label><input type="number" step="any" name="t_main" id="t_main" value="${op?.t_main ?? ''}"></div>
+        <div><label>T вспомогат., мин</label><input type="number" step="any" name="t_aux" value="${op?.t_aux ?? 0}"></div>
+        <div><label></label><button type="button" class="btn sm" id="callCalc">Вызвать калькулятор →</button></div>
+      </div>
+      <div id="paramsBox"></div>
+      <div class="field"><label>Примечания</label><textarea name="notes">${escapeHtml(op?.notes||'')}</textarea></div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">${isNew?'Добавить':'Сохранить'}</button>
+      </div>
+    </form>`);
+
+  const paramsBox = document.getElementById('paramsBox');
+  function renderParams() {
+    const t = document.getElementById('op_type').value;
+    const meta = OP_TYPES.find(x => x[0] === t);
+    if (!meta || !meta[2]) { paramsBox.innerHTML = ''; return; }
+    paramsBox.innerHTML = `<div class="card-title">Параметры режима (для калькулятора)</div>
+      <textarea id="paramsJson" placeholder='{"L":80,"D":30,"S":0.2,"Vc":120}' rows="3">${escapeHtml(JSON.stringify(params, null, 0))}</textarea>`;
+  }
+  renderParams();
+  document.getElementById('op_type').onchange = renderParams;
+
+  document.getElementById('callCalc').onclick = async () => {
+    const t = document.getElementById('op_type').value;
+    const meta = OP_TYPES.find(x => x[0] === t);
+    if (!meta || !meta[2]) { toast('Калькулятор для этого типа не настроен', 'warn'); return; }
+    let body = {};
+    try { body = JSON.parse(document.getElementById('paramsJson').value || '{}'); }
+    catch { toast('Параметры — некорректный JSON', 'err'); return; }
+    try {
+      const r = await API.post(meta[2], body);
+      if (r.t_main_min !== undefined) {
+        document.getElementById('t_main').value = r.t_main_min;
+        toast('T основное: ' + r.t_main_min + ' мин', 'ok');
+      } else {
+        toast('Расчёт выполнен, но T осн. не вычислено', 'warn');
+      }
+    } catch (err) { toast(err.message, 'err'); }
+  };
+
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const data = Object.fromEntries(fd.entries());
+    data.seq = Number(data.seq) || 1;
+    data.t_main = Number(data.t_main) || 0;
+    data.t_aux = Number(data.t_aux) || 0;
+    const pj = document.getElementById('paramsJson');
+    if (pj) {
+      try { data.params = JSON.parse(pj.value || '{}'); }
+      catch { toast('Параметры — некорректный JSON', 'err'); return; }
+    }
+    try {
+      if (isNew) await API.post('/api/processes/' + ID + '/operations', data);
+      else       await API.put('/api/processes/' + ID + '/operations/' + op.id, data);
+      closeModal(); await load(); toast('Сохранено', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+async function delOp(id) {
+  if (!confirm('Удалить операцию?')) return;
+  try { await API.del('/api/processes/' + ID + '/operations/' + id); await load(); }
+  catch (err) { toast(err.message, 'err'); }
+}
+
+function showModal(html) {
+  const m = document.getElementById('modal');
+  m.style.display = 'flex';
+  document.getElementById('modalBody').innerHTML = html;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+}
+function closeModal() { document.getElementById('modal').style.display = 'none'; }
+</script>
+</body>
+</html>

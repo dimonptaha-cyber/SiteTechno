@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Регистрация — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.75rem;margin-bottom:.4rem;">
+      &gt; AUTH // REGISTER
+    </div>
+    <h2 style="margin-bottom:1.4rem">Регистрация</h2>
+    <form id="form">
+      <div class="field">
+        <label>Логин</label>
+        <input name="username" required />
+      </div>
+      <div class="field">
+        <label>ФИО</label>
+        <input name="full_name" />
+      </div>
+      <div class="field">
+        <label>E-mail</label>
+        <input type="email" name="email" />
+      </div>
+      <div class="field">
+        <label>Пароль (мин. 6)</label>
+        <input type="password" name="password" required minlength="6" />
+      </div>
+      <button class="btn primary" style="width:100%">Создать аккаунт →</button>
+    </form>
+    <p class="muted" style="margin-top:1rem;font-size:.85rem">
+      Уже зарегистрированы? <a href="/login">Войти</a><br>
+      По умолчанию назначается роль «Технолог». Изменить роль может администратор.
+    </p>
+  </div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+  renderTopbar();
+  document.getElementById('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      const r = await API.post('/api/auth/register', body);
+      if (r.token) localStorage.setItem('token', r.token);
+      toast('Аккаунт создан', 'ok');
+      setTimeout(() => location.href = '/dashboard', 400);
+    } catch (err) { toast(err.message, 'err'); }
+  });
+</script>
+</body>
+</html>

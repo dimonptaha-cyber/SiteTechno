@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Материалы — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; REFERENCE // MATERIALS
+  </div>
+  <h1>Справочник материалов</h1>
+
+  <div class="card">
+    <div class="flex between" style="margin-bottom:.8rem">
+      <input id="filter" placeholder="Поиск по марке / категории" style="max-width:320px">
+      <button class="btn primary" id="add" style="display:none">+ Добавить</button>
+    </div>
+    <div id="tbl"></div>
+  </div>
+</div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center">
+  <div class="card" style="width:min(560px,92vw)" id="modalBody"></div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+let MATS = [];
+
+(async () => {
+  const u = await renderTopbar('materials');
+  if (!u) { location.href = '/login'; return; }
+  if (Auth.has('materials.write')) document.getElementById('add').style.display = '';
+  document.getElementById('add').onclick = () => edit(null);
+  document.getElementById('filter').oninput = render;
+  await load();
+})();
+
+async function load() {
+  try { MATS = await API.get('/api/materials'); render(); }
+  catch (e) { document.getElementById('tbl').innerHTML = `<div class="empty">${e.message}</div>`; }
+}
+
+function render() {
+  const q = document.getElementById('filter').value.toLowerCase();
+  const list = MATS.filter(m =>
+    !q || m.grade.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
+  if (!list.length) { document.getElementById('tbl').innerHTML = '<div class="empty">Не найдено</div>'; return; }
+  document.getElementById('tbl').innerHTML = `<table>
+    <thead><tr><th>Марка</th><th>Категория</th><th>HB</th><th>σв, МПа</th><th>ρ, г/см³</th><th>Kм</th><th>Прим.</th><th></th></tr></thead>
+    <tbody>${list.map(m => `
+      <tr>
+        <td><b style="color:var(--neon)">${escapeHtml(m.grade)}</b></td>
+        <td>${escapeHtml(m.category)}</td>
+        <td>${m.hardness_hb??'—'}</td>
+        <td>${m.tensile_mpa??'—'}</td>
+        <td>${m.density??'—'}</td>
+        <td>${m.machinability_k??'—'}</td>
+        <td>${escapeHtml(m.notes||'')}</td>
+        <td>${Auth.has('materials.write')?`
+          <button class="btn sm" onclick="edit(${m.id})">Изм.</button>
+          <button class="btn sm danger" onclick="del(${m.id})">×</button>`:''}</td>
+      </tr>`).join('')}
+    </tbody></table>`;
+}
+
+function edit(id) {
+  const m = MATS.find(x => x.id === id);
+  const isNew = !m;
+  showModal(`
+    <h2>${isNew?'Новый материал':'Изменить: ' + escapeHtml(m.grade)}</h2>
+    <form id="f">
+      <div class="field-row">
+        <div><label>Марка</label><input name="grade" value="${escapeHtml(m?.grade||'')}" required></div>
+        <div><label>Категория</label><input name="category" value="${escapeHtml(m?.category||'')}" required></div>
+      </div>
+      <div class="field-row three">
+        <div><label>HB</label><input type="number" step="any" name="hardness_hb" value="${m?.hardness_hb??''}"></div>
+        <div><label>σв, МПа</label><input type="number" step="any" name="tensile_mpa" value="${m?.tensile_mpa??''}"></div>
+        <div><label>ρ, г/см³</label><input type="number" step="any" name="density" value="${m?.density??''}"></div>
+      </div>
+      <div class="field"><label>Коэф. обрабатываемости Kм</label><input type="number" step="any" name="machinability_k" value="${m?.machinability_k??1}"></div>
+      <div class="field"><label>Примечания</label><textarea name="notes">${escapeHtml(m?.notes||'')}</textarea></div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">${isNew?'Создать':'Сохранить'}</button>
+      </div>
+    </form>`);
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    ['hardness_hb','tensile_mpa','density','machinability_k'].forEach(k => {
+      data[k] = data[k] === '' ? null : Number(data[k]);
+    });
+    try {
+      if (isNew) await API.post('/api/materials', data);
+      else       await API.put('/api/materials/' + m.id, data);
+      closeModal();
+      await load();
+      toast('Сохранено', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+async function del(id) {
+  if (!confirm('Удалить материал?')) return;
+  try { await API.del('/api/materials/' + id); await load(); toast('Удалён', 'ok'); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+function showModal(html) {
+  const m = document.getElementById('modal');
+  m.style.display = 'flex';
+  document.getElementById('modalBody').innerHTML = html;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+}
+function closeModal() {
+  document.getElementById('modal').style.display = 'none';
+}
+</script>
+</body>
+</html>

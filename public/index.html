@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SITE//TECHNO — платформа для технологов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+
+<section class="hero">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.3em;font-size:.8rem;margin-bottom:1rem;">
+    [ MANUFACTURING&nbsp;//&nbsp;PROCESS&nbsp;//&nbsp;ENGINEERING ]
+  </div>
+  <h1><span class="glitch" data-text="SITE//TECHNO">SITE//TECHNO</span></h1>
+  <p class="lead">
+    Цифровая платформа для технолога: расчёт основного времени для всех видов
+    механической обработки, сварки, сборки и заготовительного производства.
+    Разработка и хранение технологических процессов с контролем доступа по ролям.
+  </p>
+  <div class="actions">
+    <a class="btn primary" href="/calculators">Открыть калькуляторы →</a>
+    <a class="btn" href="/processes">Техпроцессы</a>
+    <a class="btn ghost" href="/register">Регистрация</a>
+  </div>
+
+  <div class="stats">
+    <div class="card"><div class="card-title">Калькуляторов</div><div class="card-value">15+</div></div>
+    <div class="card"><div class="card-title">Видов операций</div><div class="card-value">∞</div></div>
+    <div class="card"><div class="card-title">Уровней доступа</div><div class="card-value">5+</div></div>
+    <div class="card"><div class="card-title">Стандарт</div><div class="card-value">ЕСТД</div></div>
+  </div>
+</section>
+
+<div class="container">
+
+  <h2>Возможности платформы</h2>
+  <div class="grid cols-3">
+    <a class="feature" href="/calculators#machining">
+      <div class="ic">// 01 / MACHINING</div>
+      <h3>Механическая обработка</h3>
+      <p>Точение, сверление, фрезерование, шлифование, растачивание, зенкерование, развёртывание, протягивание, резьбонарезание, зубонарезание.</p>
+    </a>
+    <a class="feature" href="/calculators#welding">
+      <div class="ic">// 02 / WELDING</div>
+      <h3>Сварочное производство</h3>
+      <p>Расчёт времени дуговой сварки по сечению шва и току, по скорости сварки, точечная сварка, нормирование швов в разных позициях.</p>
+    </a>
+    <a class="feature" href="/calculators#assembly">
+      <div class="ic">// 03 / ASSEMBLY</div>
+      <h3>Сборка</h3>
+      <p>Микроэлементное нормирование сборочных операций: установка, крепёж, запрессовка, регулировка, контроль.</p>
+    </a>
+    <a class="feature" href="/calculators#blank">
+      <div class="ic">// 04 / BLANKING</div>
+      <h3>Заготовительное производство</h3>
+      <p>Резка лентой/пилой, газовая, плазменная и лазерная резка, штамповка, гибка, расчёт массы заготовок различной формы.</p>
+    </a>
+    <a class="feature" href="/processes">
+      <div class="ic">// 05 / DOCUMENT</div>
+      <h3>Технологические процессы</h3>
+      <p>Создание и редактирование маршрутов обработки. Каждая операция связана с расчётами времени. Расчёт T<sub>шт</sub> и T<sub>шк</sub>.</p>
+    </a>
+    <a class="feature" href="/admin">
+      <div class="ic">// 06 / ACCESS</div>
+      <h3>Роли и права</h3>
+      <p>Гибкая модель доступа. Администратор управляет ролями, добавляет/удаляет/редактирует, назначает права. 22 атомарные привилегии.</p>
+    </a>
+  </div>
+
+  <div class="spacer-v"></div>
+  <h2>Как устроены роли</h2>
+  <div class="grid cols-3">
+    <div class="card ok">
+      <div class="card-title">// admin</div>
+      <h3>Администратор</h3>
+      <p class="muted">Полный контроль: пользователи, роли, права, материалы, любые ТП.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">// chief_technologist</div>
+      <h3>Главный технолог</h3>
+      <p class="muted">Все ТП, утверждение, справочник материалов, отчёты.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">// technologist</div>
+      <h3>Технолог</h3>
+      <p class="muted">Свои ТП, чтение чужих, все калькуляторы, экспорт.</p>
+    </div>
+    <div class="card warn">
+      <div class="card-title">// viewer</div>
+      <h3>Наблюдатель</h3>
+      <p class="muted">Чтение ТП, доступ к калькуляторам и справочникам.</p>
+    </div>
+    <div class="card warn">
+      <div class="card-title">// guest</div>
+      <h3>Гость</h3>
+      <p class="muted">Только калькуляторы.</p>
+    </div>
+    <div class="card danger">
+      <div class="card-title">// custom</div>
+      <h3>Свои роли</h3>
+      <p class="muted">Администратор может создавать любые роли с произвольным набором прав.</p>
+    </div>
+  </div>
+
+  <div class="spacer-v"></div>
+  <div class="card center">
+    <h2 style="color:var(--neon-2)">Готовы начать?</h2>
+    <p class="muted">Зарегистрируйтесь как технолог или войдите под учётной записью администратора.<br>
+      По умолчанию: <span class="kbd">admin</span> / <span class="kbd">admin123</span></p>
+    <div class="actions" style="margin-top:1rem">
+      <a class="btn primary" href="/register">Создать аккаунт</a>
+      <a class="btn" href="/login">Войти</a>
+    </div>
+  </div>
+
+</div>
+
+<div style="text-align:center;color:var(--text-mute);font-family:var(--mono);font-size:.78rem;letter-spacing:.2em;padding:2rem;">
+  SITE//TECHNO &nbsp;·&nbsp; v1.0 &nbsp;·&nbsp; ENGINEERING&nbsp;PROTOCOL
+</div>
+
+<script src="/js/api.js"></script>
+<script>renderTopbar('home');</script>
+</body>
+</html>
