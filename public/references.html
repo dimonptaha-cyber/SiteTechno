@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Справочники — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; REFERENCES // NORMATIVE&nbsp;DATA
+  </div>
+  <h1>Нормативные справочники</h1>
+  <p class="muted" style="max-width:880px;margin-top:0">
+    Таблицы заполнены представительными значениями по «Справочнику технолога-машиностроителя»
+    (Косилова, Мещеряков, т.2) и Общемашиностроительным нормативам для станков с ЧПУ.
+    Сверьте и при необходимости скорректируйте под своё производство.
+  </p>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="tools">Инструментальные материалы</div>
+    <div class="tab" data-tab="coef">Коэффициенты Cv / Cp</div>
+    <div class="tab" data-tab="norms">Нормативы времени</div>
+    <div class="tab" data-tab="settings">Реквизиты предприятия</div>
+  </div>
+
+  <div class="tab-panel active" id="tab-tools"><div class="card" id="toolsBox"></div></div>
+  <div class="tab-panel" id="tab-coef"><div class="card" id="coefBox" style="overflow-x:auto"></div></div>
+  <div class="tab-panel" id="tab-norms"><div class="card" id="normsBox" style="overflow-x:auto"></div></div>
+  <div class="tab-panel" id="tab-settings"><div class="card" id="settingsBox" style="max-width:640px"></div></div>
+</div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center">
+  <div class="card" style="width:min(760px,94vw);max-height:92vh;overflow:auto" id="modalBody"></div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+let TOOLS = [], COEF = [], NORMS = [], SETTINGS = {}, DEFS = null, CANW = false;
+
+const FAM_LABEL = {
+  turning: 'Точение', milling: 'Фрезерование', drilling: 'Сверление/зенк./разв.',
+  tapping: 'Резьба метчиком/фрезой', thread_turn: 'Резьба резцом', grinding: 'Шлифование'
+};
+const MAT_LABEL = {
+  steel: 'Сталь', stainless: 'Нерж. сталь', cast_iron: 'Чугун',
+  aluminum: 'Алюминий', copper: 'Медные', titanium: 'Титан'
+};
+const CLS_LABEL = { hss: 'Быстрорез', carbide: 'Тв. сплав', ceramic: 'Керамика', cbn: 'CBN', pcd: 'PCD' };
+
+(async () => {
+  const u = await renderTopbar('references');
+  if (!u) { location.href = '/login'; return; }
+  CANW = Auth.has('references.write');
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + t.dataset.tab));
+  });
+  try { DEFS = await API.get('/api/cutting/defs'); } catch { DEFS = null; }
+  await Promise.all([loadTools(), loadCoef(), loadNorms(), loadSettings()]);
+})();
+
+// ============ Инструментальные материалы ============
+async function loadTools() {
+  try { TOOLS = await API.get('/api/cutting/tools'); } catch (e) { document.getElementById('toolsBox').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; return; }
+  document.getElementById('toolsBox').innerHTML = `
+    <div class="flex between" style="margin-bottom:.6rem">
+      <h3 style="margin:0">Материалы режущей части</h3>
+      ${CANW ? '<button class="btn sm primary" onclick="editTool(null)">+ Добавить</button>' : ''}
+    </div>
+    <table>
+      <thead><tr><th>Код</th><th>Наименование</th><th>Класс</th><th>Kиv</th><th>Примечание</th>${CANW ? '<th></th>' : ''}</tr></thead>
+      <tbody>${TOOLS.map(t => `
+        <tr>
+          <td class="mono">${escapeHtml(t.code)}</td>
+          <td>${escapeHtml(t.name)}</td>
+          <td><span class="badge">${CLS_LABEL[t.class] || t.class}</span></td>
+          <td class="mono">${t.kuv}</td>
+          <td class="muted">${escapeHtml(t.notes || '')}</td>
+          ${CANW ? `<td><button class="btn sm" onclick="editTool(${t.id})">Изм.</button>
+            <button class="btn sm danger" onclick="delTool(${t.id})">×</button></td>` : ''}
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function editTool(id) {
+  const t = id ? TOOLS.find(x => x.id === id) : null;
+  showModal(`
+    <h2>${t ? 'Инструментальный материал' : 'Новый инструментальный материал'}</h2>
+    <form id="f">
+      <div class="field-row three">
+        <div><label>Код *</label><input name="code" value="${escapeHtml(t?.code || '')}" required></div>
+        <div><label>Наименование *</label><input name="name" value="${escapeHtml(t?.name || '')}" required></div>
+        <div><label>Класс</label>
+          <select name="class">${Object.entries(CLS_LABEL).map(([c, l]) =>
+            `<option value="${c}" ${t?.class === c ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>
+      <div class="field-row">
+        <div><label>Kиv (коэф. инструмента)</label><input type="number" step="any" name="kuv" value="${t?.kuv ?? 1.0}"></div>
+        <div><label>Примечание</label><input name="notes" value="${escapeHtml(t?.notes || '')}"></div>
+      </div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">Сохранить</button>
+      </div>
+    </form>`);
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      if (t) await API.put('/api/cutting/tools/' + t.id, data);
+      else await API.post('/api/cutting/tools', data);
+      closeModal(); await loadTools(); toast('Сохранено', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+async function delTool(id) {
+  if (!confirm('Удалить материал инструмента?')) return;
+  try { await API.del('/api/cutting/tools/' + id); await loadTools(); } catch (e) { toast(e.message, 'err'); }
+}
+
+// ============ Коэффициенты Cv/Cp ============
+async function loadCoef() {
+  try { COEF = await API.get('/api/cutting/coefficients'); } catch (e) { document.getElementById('coefBox').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; return; }
+  const opLabel = c => c.op_code && DEFS?.op_defs[c.op_code] ? DEFS.op_defs[c.op_code].label : 'вся группа';
+  document.getElementById('coefBox').innerHTML = `
+    <div class="flex between" style="margin-bottom:.6rem">
+      <h3 style="margin:0">Коэффициенты скорости резания и силы</h3>
+      ${CANW ? '<button class="btn sm primary" onclick="editCoef(null)">+ Добавить строку</button>' : ''}
+    </div>
+    <div class="formula">V = Cv·D<sup>q</sup> / (T<sup>m</sup>·t<sup>x</sup>·s<sup>y</sup>·B<sup>u</sup>·z<sup>p</sup>) · Kv &nbsp;·&nbsp; Pz = 10·Cp·t<sup>xp</sup>·s<sup>yp</sup>·V<sup>np</sup>·Kp &nbsp;·&nbsp; Mсв = 10·Cм·D<sup>qм</sup>·s<sup>yм</sup></div>
+    <table style="font-size:.8rem">
+      <thead><tr>
+        <th>Группа</th><th>Операция</th><th>Материал</th><th>Инстр.</th>
+        <th>Cv</th><th>q</th><th>x</th><th>y</th><th>u</th><th>p</th><th>m</th><th>T</th>
+        <th>Cp</th><th>xp</th><th>yp</th><th>np</th><th>Cм</th>${CANW ? '<th></th>' : ''}
+      </tr></thead>
+      <tbody>${COEF.map(c => `
+        <tr>
+          <td>${FAM_LABEL[c.op_family] || c.op_family}</td>
+          <td class="muted">${opLabel(c)}</td>
+          <td>${MAT_LABEL[c.material_family] || c.material_family}</td>
+          <td>${CLS_LABEL[c.tool_class] || c.tool_class}</td>
+          <td class="mono">${c.cv}</td><td class="mono">${c.qv}</td><td class="mono">${c.xv}</td>
+          <td class="mono">${c.yv}</td><td class="mono">${c.uv}</td><td class="mono">${c.pv}</td>
+          <td class="mono">${c.m}</td><td class="mono">${c.t_default}</td>
+          <td class="mono">${c.cp ?? '—'}</td><td class="mono">${c.xp ?? '—'}</td>
+          <td class="mono">${c.yp ?? '—'}</td><td class="mono">${c.np ?? '—'}</td>
+          <td class="mono">${c.cm ?? '—'}</td>
+          ${CANW ? `<td style="white-space:nowrap"><button class="btn sm" onclick="editCoef(${c.id})">Изм.</button>
+            <button class="btn sm danger" onclick="delCoef(${c.id})">×</button></td>` : ''}
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function editCoef(id) {
+  const c = id ? COEF.find(x => x.id === id) : null;
+  const v = x => x === null || x === undefined ? '' : x;
+  const numField = (name, label) => `<div><label>${label}</label><input type="number" step="any" name="${name}" value="${v(c?.[name])}"></div>`;
+  const ops = DEFS ? Object.entries(DEFS.op_defs) : [];
+  showModal(`
+    <h2>${c ? 'Строка коэффициентов' : 'Новая строка коэффициентов'}</h2>
+    <form id="f">
+      <div class="field-row three">
+        <div><label>Группа операций *</label>
+          <select name="op_family">${Object.entries(FAM_LABEL).filter(([f]) => f !== 'grinding').map(([f, l]) =>
+            `<option value="${f}" ${c?.op_family === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div><label>Вид операции (уточнение)</label>
+          <select name="op_code"><option value="">— вся группа —</option>${ops.map(([code, d]) =>
+            `<option value="${code}" ${c?.op_code === code ? 'selected' : ''}>${d.label}</option>`).join('')}</select></div>
+        <div><label>Материал *</label>
+          <select name="material_family">${Object.entries(MAT_LABEL).map(([f, l]) =>
+            `<option value="${f}" ${c?.material_family === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>
+      <div class="field-row three">
+        <div><label>Класс инструмента *</label>
+          <select name="tool_class">${Object.entries(CLS_LABEL).map(([f, l]) =>
+            `<option value="${f}" ${c?.tool_class === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        ${numField('cv', 'Cv *')}${numField('t_default', 'T по умолч., мин')}
+      </div>
+      <div class="card-title" style="margin-top:.6rem">Показатели степени скорости</div>
+      <div class="field-row three">${numField('qv', 'q (D)')}${numField('xv', 'x (t)')}${numField('yv', 'y (s)')}</div>
+      <div class="field-row three">${numField('uv', 'u (B)')}${numField('pv', 'p (z)')}${numField('m', 'm (T)')}</div>
+      <div class="card-title" style="margin-top:.6rem">Сила / момент</div>
+      <div class="field-row three">${numField('cp', 'Cp')}${numField('xp', 'xp')}${numField('yp', 'yp')}</div>
+      <div class="field-row three">${numField('np', 'np')}${numField('up', 'up (B)')}${numField('qp', 'qp (D)')}</div>
+      <div class="field-row three">${numField('wp', 'wp (n)')}${numField('cm', 'Cм (момент сверл.)')}${numField('qm', 'qм')}</div>
+      <div class="field-row three">${numField('ym', 'yм')}<div></div><div></div></div>
+      <div class="field"><label>Примечание</label><input name="notes" value="${escapeHtml(c?.notes || '')}"></div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">Сохранить</button>
+      </div>
+    </form>`);
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      if (c) await API.put('/api/cutting/coefficients/' + c.id, data);
+      else await API.post('/api/cutting/coefficients', data);
+      closeModal(); await loadCoef(); toast('Сохранено', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+async function delCoef(id) {
+  if (!confirm('Удалить строку коэффициентов?')) return;
+  try { await API.del('/api/cutting/coefficients/' + id); await loadCoef(); } catch (e) { toast(e.message, 'err'); }
+}
+
+// ============ Нормативы времени ============
+async function loadNorms() {
+  try { NORMS = await API.get('/api/cutting/norms'); } catch (e) { document.getElementById('normsBox').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; return; }
+  document.getElementById('normsBox').innerHTML = `
+    <h3 style="margin-top:0">Вспомогательное время, обслуживание, Тпз</h3>
+    <div class="formula">Тв = уст./снятие + переход + измерения &nbsp;·&nbsp; Тшт = (То+Тв)·(1 + (aобс+aотл)/100) &nbsp;·&nbsp; Тшт.к = Тшт + Тпз/n</div>
+    <table>
+      <thead><tr><th>Группа работ</th><th>Установка, мин</th><th>Переход, мин</th><th>Измерения, мин</th>
+        <th>aобс, %</th><th>aотл, %</th><th>Тпз, мин</th><th>Примечание</th>${CANW ? '<th></th>' : ''}</tr></thead>
+      <tbody>${NORMS.map(n => `
+        <tr>
+          <td><b>${FAM_LABEL[n.op_family] || n.op_family}</b></td>
+          <td class="mono">${n.tv_install}</td><td class="mono">${n.tv_transition}</td>
+          <td class="mono">${n.tv_measure}</td><td class="mono">${n.a_obs}</td>
+          <td class="mono">${n.a_otl}</td><td class="mono">${n.t_pz}</td>
+          <td class="muted">${escapeHtml(n.notes || '')}</td>
+          ${CANW ? `<td><button class="btn sm" onclick="editNorm(${n.id})">Изм.</button></td>` : ''}
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function editNorm(id) {
+  const n = NORMS.find(x => x.id === id);
+  showModal(`
+    <h2>Нормативы: ${FAM_LABEL[n.op_family] || n.op_family}</h2>
+    <form id="f">
+      <div class="field-row three">
+        <div><label>Установка/снятие, мин</label><input type="number" step="any" name="tv_install" value="${n.tv_install}"></div>
+        <div><label>Переход/подвод, мин</label><input type="number" step="any" name="tv_transition" value="${n.tv_transition}"></div>
+        <div><label>Измерения, мин</label><input type="number" step="any" name="tv_measure" value="${n.tv_measure}"></div>
+      </div>
+      <div class="field-row three">
+        <div><label>aобс, %</label><input type="number" step="any" name="a_obs" value="${n.a_obs}"></div>
+        <div><label>aотл, %</label><input type="number" step="any" name="a_otl" value="${n.a_otl}"></div>
+        <div><label>Тпз, мин</label><input type="number" step="any" name="t_pz" value="${n.t_pz}"></div>
+      </div>
+      <div class="field"><label>Примечание</label><input name="notes" value="${escapeHtml(n.notes || '')}"></div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Отмена</button>
+        <button class="btn primary">Сохранить</button>
+      </div>
+    </form>`);
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    try {
+      await API.put('/api/cutting/norms/' + n.id, data);
+      closeModal(); await loadNorms(); toast('Сохранено', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+// ============ Настройки предприятия ============
+async function loadSettings() {
+  try { SETTINGS = await API.get('/api/cutting/settings'); } catch (e) { document.getElementById('settingsBox').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; return; }
+  const ro = CANW ? '' : 'disabled';
+  document.getElementById('settingsBox').innerHTML = `
+    <h3 style="margin-top:0">Реквизиты для печатных форм</h3>
+    <form id="settingsForm">
+      <div class="field"><label>Наименование предприятия</label>
+        <input name="company_name" value="${escapeHtml(SETTINGS.company_name || '')}" ${ro}></div>
+      <div class="field"><label>Подразделение</label>
+        <input name="company_dept" value="${escapeHtml(SETTINGS.company_dept || '')}" ${ro}></div>
+      <div class="field-row three">
+        <div><label>Разработал (Ф.И.О.)</label><input name="developer_name" value="${escapeHtml(SETTINGS.developer_name || '')}" ${ro}></div>
+        <div><label>Нормировал (Ф.И.О.)</label><input name="rater_name" value="${escapeHtml(SETTINGS.rater_name || '')}" ${ro}></div>
+        <div><label>Утвердил (Ф.И.О.)</label><input name="approver_name" value="${escapeHtml(SETTINGS.approver_name || '')}" ${ro}></div>
+      </div>
+      ${CANW ? '<div class="flex" style="justify-content:flex-end"><button class="btn primary">Сохранить</button></div>' : ''}
+    </form>`;
+  document.getElementById('settingsForm').onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target).entries());
+    try { await API.put('/api/cutting/settings', data); toast('Сохранено', 'ok'); }
+    catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+function showModal(html) {
+  const m = document.getElementById('modal');
+  m.style.display = 'flex';
+  document.getElementById('modalBody').innerHTML = html;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+}
+function closeModal() { document.getElementById('modal').style.display = 'none'; }
+</script>
+</body>
+</html>

@@ -113,6 +113,10 @@ const PERMISSIONS = [
   ['calculators.use', 'Использование калькуляторов'],
   ['materials.read', 'Просмотр справочника материалов'],
   ['materials.write', 'Изменение справочника материалов'],
+  ['machines.read', 'Просмотр справочника станков'],
+  ['machines.write', 'Изменение паспортов станков'],
+  ['references.read', 'Просмотр нормативных справочников'],
+  ['references.write', 'Изменение нормативных справочников'],
   ['reports.export', 'Экспорт отчётов'],
   ['admin.panel', 'Доступ к панели администратора']
 ];
@@ -137,7 +141,8 @@ const ROLES = [
       'users.read', 'roles.read',
       'processes.read.all', 'processes.create', 'processes.update.all',
       'processes.delete.all', 'processes.approve',
-      'calculators.use', 'materials.read', 'materials.write', 'reports.export'
+      'calculators.use', 'materials.read', 'materials.write', 'reports.export',
+      'machines.read', 'machines.write', 'references.read', 'references.write'
     ]
   },
   {
@@ -148,7 +153,8 @@ const ROLES = [
     perms: [
       'processes.read.own', 'processes.read.all', 'processes.create',
       'processes.update.own', 'processes.delete.own',
-      'calculators.use', 'materials.read', 'reports.export'
+      'calculators.use', 'materials.read', 'reports.export',
+      'machines.read', 'machines.write', 'references.read'
     ]
   },
   {
@@ -156,7 +162,8 @@ const ROLES = [
     display_name: 'Наблюдатель',
     description: 'Только просмотр документации и калькуляторов',
     is_system: 1,
-    perms: ['processes.read.all', 'calculators.use', 'materials.read']
+    perms: ['processes.read.all', 'calculators.use', 'materials.read',
+            'machines.read', 'references.read']
   },
   {
     name: 'guest',
@@ -216,6 +223,9 @@ const materialsSeed = [
   ['ВТ6', 'Титановый сплав', 285, 950, 4.43, 0.25, 'ГОСТ 19807']
 ];
 materialsSeed.forEach(m => seedMaterial.run(...m));
+
+// Модуль «Режимы резания»: станки, коэффициенты, нормативы, настройки
+require('./cutting-schema')(db);
 
 function getUserPermissions(userId) {
   const rows = db.prepare(`

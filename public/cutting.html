@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Режимы резания — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; CUTTING&nbsp;MODES // CALCULATOR
+  </div>
+  <div class="flex between" style="flex-wrap:wrap">
+    <h1 style="margin-bottom:.2rem">Калькулятор режимов резания</h1>
+  </div>
+  <p class="muted" style="max-width:860px;margin-top:0">
+    Автономный расчёт оптимальных режимов (V, n, s, t, i) по методике Косиловой/Мещерякова с проверкой
+    по мощности и кинематике выбранного станка, и нормирование времени по ЕСТД (То, Тв, Топ, Тшт, Тшт.к).
+    Результат можно экспортировать в техпроцесс как готовую операцию.
+  </p>
+  <div id="wizardHost"><div class="empty">Загрузка справочников…</div></div>
+</div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center">
+  <div class="card" style="width:min(520px,92vw)" id="modalBody"></div>
+</div>
+
+<script src="/js/api.js"></script>
+<script src="/js/cutwizard.js"></script>
+<script>
+(async () => {
+  const user = await renderTopbar('cutting');
+  if (!user) { location.href = '/login'; return; }
+  try {
+    await CutWizard.loadRefs();
+  } catch (e) {
+    document.getElementById('wizardHost').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`;
+    return;
+  }
+  CutWizard.mount(document.getElementById('wizardHost'), {
+    mode: 'standalone',
+    onSave: exportToProcess
+  });
+})();
+
+async function exportToProcess(payload) {
+  let processes = [];
+  try { processes = await API.get('/api/processes'); } catch (e) { toast(e.message, 'err'); return; }
+  if (!processes.length) { toast('Сначала создайте техпроцесс (раздел «Техпроцессы»)', 'warn'); return; }
+  const m = document.getElementById('modal');
+  m.style.display = 'flex';
+  document.getElementById('modalBody').innerHTML = `
+    <h2>Экспорт операции</h2>
+    <p class="muted">Расчёт будет добавлен как черновик операции в выбранный техпроцесс.</p>
+    <div class="field"><label>Техпроцесс</label>
+      <select id="expProc">${processes.map(p =>
+        `<option value="${p.id}">#${p.id} — ${escapeHtml(p.title)} ${p.part_name ? '(' + escapeHtml(p.part_name) + ')' : ''}</option>`).join('')}
+      </select></div>
+    <div class="flex" style="justify-content:flex-end;gap:.5rem">
+      <button class="btn ghost" onclick="document.getElementById('modal').style.display='none'">Отмена</button>
+      <button class="btn primary" id="expGo">Добавить операцию →</button>
+    </div>`;
+  m.onclick = e => { if (e.target === m) m.style.display = 'none'; };
+  document.getElementById('expGo').onclick = async () => {
+    const pid = Number(document.getElementById('expProc').value);
+    try {
+      await API.post('/api/processes/' + pid + '/operations', { ...payload, seq: 999 });
+      m.style.display = 'none';
+      toast('Операция добавлена в техпроцесс #' + pid, 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+  };
+}
+</script>
+</body>
+</html>

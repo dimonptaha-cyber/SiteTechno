@@ -16,11 +16,21 @@
 <div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center">
   <div class="card" style="width:min(720px,94vw);max-height:90vh;overflow:auto" id="modalBody"></div>
 </div>
+<div id="wizModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.78);z-index:210;align-items:flex-start;justify-content:center;overflow:auto;padding:2rem 1rem">
+  <div style="width:min(1180px,97vw)">
+    <div class="flex between" style="margin-bottom:.6rem">
+      <h2 style="margin:0" id="wizTitle">Мастер операции</h2>
+      <button class="btn sm ghost" onclick="closeWizard()">✕ Закрыть</button>
+    </div>
+    <div id="wizHost"></div>
+  </div>
+</div>
 
 <script src="/js/api.js"></script>
+<script src="/js/cutwizard.js"></script>
 <script>
 const ID = Number(new URL(location.href).searchParams.get('id'));
-let DATA = null, USER = null;
+let DATA = null, USER = null, REFS_READY = false;
 
 const OP_TYPES = [
   ['turning', 'Точение / Растачивание', '/api/calc/turning'],
@@ -45,6 +55,7 @@ const OP_TYPES = [
   USER = await renderTopbar('processes');
   if (!USER) { location.href = '/login'; return; }
   await load();
+  try { await CutWizard.loadRefs(); REFS_READY = true; } catch { REFS_READY = false; }
 })();
 
 async function load() {
@@ -65,15 +76,19 @@ function canEdit() {
 
 function render() {
   const editable = canEdit();
+  const t = DATA.totals;
+  const batch = Math.max(1, DATA.batch_size || 1);
   const root = document.getElementById('root');
   root.innerHTML = `
     <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
       &gt; PROCESS // ID ${DATA.id}
     </div>
-    <div class="flex between">
+    <div class="flex between" style="flex-wrap:wrap">
       <h1 style="margin-bottom:0">${escapeHtml(DATA.title)}</h1>
-      <div class="flex">
+      <div class="flex" style="flex-wrap:wrap">
         <span class="badge ${DATA.status==='approved'?'ok':DATA.status==='review'?'warn':''}">${DATA.status}</span>
+        <a class="btn sm primary" href="/report?id=${DATA.id}" target="_blank">Операционная карта →</a>
+        <button class="btn sm" id="csvBtn">CSV</button>
         ${editable ? `<button class="btn sm" id="editHead">Изм. шапку</button>` : ''}
         ${editable ? `<button class="btn sm" id="changeStatus">Статус →</button>` : ''}
         ${editable ? `<button class="btn sm danger" id="delProc">Удалить ТП</button>` : ''}
@@ -81,28 +96,37 @@ function render() {
     </div>
     <div class="grid cols-4" style="margin-top:.6rem">
       <div class="card"><div class="card-title">Деталь</div><div class="mono">${escapeHtml(DATA.part_name||'—')}</div></div>
-      <div class="card"><div class="card-title">Обозначение</div><div class="mono">${escapeHtml(DATA.part_number||'—')}</div></div>
-      <div class="card"><div class="card-title">Материал</div><div class="mono">${escapeHtml(DATA.material||'—')}</div></div>
-      <div class="card"><div class="card-title">Заготовка</div><div class="mono">${escapeHtml(DATA.blank_type||'—')}</div></div>
+      <div class="card"><div class="card-title">Обозначение / № чертежа</div><div class="mono">${escapeHtml(DATA.part_number||'—')} ${DATA.drawing_no ? '/ ' + escapeHtml(DATA.drawing_no) : ''}</div></div>
+      <div class="card"><div class="card-title">Материал / твёрдость</div><div class="mono">${escapeHtml(DATA.material||'—')} ${DATA.hardness ? '· ' + escapeHtml(DATA.hardness) : ''}</div></div>
+      <div class="card"><div class="card-title">Партия / масса</div><div class="mono">${batch} шт ${DATA.mass_kg ? '· ' + DATA.mass_kg + ' кг' : ''}</div></div>
     </div>
     ${DATA.description ? `<div class="card" style="margin-top:.8rem"><div class="card-title">Описание</div>${escapeHtml(DATA.description)}</div>` : ''}
 
-    <div class="grid cols-3" style="margin-top:1rem">
-      <div class="card"><div class="card-title">Σ T основное, мин</div><div class="card-value">${fmt(DATA.totals.t_main, 3)}</div></div>
-      <div class="card"><div class="card-title">Σ T вспомог., мин</div><div class="card-value">${fmt(DATA.totals.t_aux, 3)}</div></div>
-      <div class="card"><div class="card-title">Σ T штучное, мин</div><div class="card-value">${fmt(DATA.totals.t_piece, 3)}</div></div>
+    <div class="grid cols-4" style="margin-top:1rem">
+      <div class="card"><div class="card-title">Σ То, мин</div><div class="card-value">${fmt(t.t_main, 2)}</div></div>
+      <div class="card"><div class="card-title">Σ Тшт, мин</div><div class="card-value">${fmt(t.t_piece, 2)}</div></div>
+      <div class="card"><div class="card-title">Σ Тшт.к на деталь, мин</div><div class="card-value">${fmt(t.t_piece_calc, 2)}</div></div>
+      <div class="card"><div class="card-title">Цикл на партию (${batch} шт)</div><div class="card-value">${fmt(t.cycle_batch, 0)} <span style="font-size:.9rem">мин</span></div></div>
+    </div>
+    <div class="muted mono" style="font-size:.78rem;margin-top:.4rem">
+      Σ Тв = ${fmt(t.t_aux, 2)} мин · Σ Тпз = ${fmt(t.t_pz, 0)} мин · цикл на 1 деталь = ${fmt(t.cycle_part, 3)} мин · Тшт.к = Тшт + Тпз/n
     </div>
 
     <div class="card" style="margin-top:1rem">
-      <div class="flex between">
+      <div class="flex between" style="flex-wrap:wrap">
         <h2 style="margin:0">Маршрут операций</h2>
-        ${editable ? `<button class="btn primary" id="addOp">+ Операция</button>` : ''}
+        <div class="flex">
+          ${editable ? `<button class="btn primary" id="addOpWiz">+ Операция (мастер режимов)</button>` : ''}
+          ${editable ? `<button class="btn" id="addOp">+ Ручная операция</button>` : ''}
+        </div>
       </div>
-      <div id="opTable" style="margin-top:.8rem"></div>
+      <div id="opTable" style="margin-top:.8rem;overflow-x:auto"></div>
     </div>
   `;
   renderOps();
+  document.getElementById('csvBtn').onclick = exportCsv;
   if (editable) {
+    document.getElementById('addOpWiz').onclick = () => openWizard(null);
     document.getElementById('addOp').onclick = () => editOp(null);
     document.getElementById('editHead').onclick = editHead;
     document.getElementById('changeStatus').onclick = changeStatus;
@@ -110,41 +134,106 @@ function render() {
   }
 }
 
+function regimeStr(o) {
+  const r = o.params && o.params.result;
+  if (!r) return '—';
+  const parts = [];
+  if (r.t != null) parts.push(`t=${r.t}`);
+  if (r.s != null) parts.push(`s=${r.s}`);
+  if (r.V != null) parts.push(`V=${r.V}`);
+  if (r.n != null) parts.push(`n=${r.n}`);
+  return parts.join(' ');
+}
+
 function renderOps() {
   const editable = canEdit();
   const host = document.getElementById('opTable');
-  if (!DATA.operations.length) { host.innerHTML = '<div class="empty">Операций пока нет</div>'; return; }
+  if (!DATA.operations.length) { host.innerHTML = '<div class="empty">Операций пока нет — добавьте первую через мастер режимов резания</div>'; return; }
   host.innerHTML = `<table>
-    <thead><tr><th>№</th><th>Тип</th><th>Название</th><th>Оборудование</th><th>Инструмент</th><th>T осн.</th><th>T всп.</th><th>T шт.</th><th></th></tr></thead>
-    <tbody>${DATA.operations.map(o => `
+    <thead><tr><th>№</th><th>Операция</th><th>Станок</th><th>Инструмент</th><th>Режимы</th><th>То</th><th>Тв</th><th>Тпз</th><th>Тшт</th><th>Тшт.к</th><th></th></tr></thead>
+    <tbody>${DATA.operations.map(o => {
+      const batch = Math.max(1, DATA.batch_size || 1);
+      const tshtk = (o.t_piece || 0) + (o.t_pz || 0) / batch;
+      const isWizard = o.op_type === 'cutting' && o.params && o.params.input;
+      return `
       <tr>
         <td>${o.seq}</td>
-        <td><span class="badge neon">${o.op_type}</span></td>
-        <td><b>${escapeHtml(o.name)}</b><div class="muted" style="font-size:.78rem">${escapeHtml(o.notes||'')}</div></td>
-        <td>${escapeHtml(o.equipment||'—')}</td>
+        <td><b>${escapeHtml(o.name)}</b>
+          ${isWizard ? '<span class="badge neon" style="margin-left:.3rem">расчёт</span>' : `<span class="badge" style="margin-left:.3rem">${escapeHtml(o.op_type)}</span>`}
+          <div class="muted" style="font-size:.76rem">${escapeHtml(o.notes||'')}</div></td>
+        <td>${escapeHtml(o.machine_name || o.equipment || '—')}</td>
         <td>${escapeHtml(o.tooling||'—')}</td>
+        <td class="mono" style="font-size:.78rem">${regimeStr(o)}</td>
         <td>${fmt(o.t_main, 3)}</td>
-        <td>${fmt(o.t_aux, 3)}</td>
+        <td>${fmt(o.t_aux, 2)}</td>
+        <td>${fmt(o.t_pz, 0)}</td>
         <td>${fmt(o.t_piece, 3)}</td>
-        <td>${editable?`
-          <button class="btn sm" onclick="editOp(${o.id})">Изм.</button>
+        <td>${fmt(tshtk, 3)}</td>
+        <td style="white-space:nowrap">${editable?`
+          <button class="btn sm" onclick="${isWizard ? `openWizard(${o.id})` : `editOp(${o.id})`}">Изм.</button>
           <button class="btn sm danger" onclick="delOp(${o.id})">×</button>`:''}</td>
-      </tr>`).join('')}
+      </tr>`; }).join('')}
     </tbody></table>`;
 }
 
+// ============ Мастер режимов резания ============
+async function openWizard(opId) {
+  if (!REFS_READY) {
+    try { await CutWizard.loadRefs(); REFS_READY = true; }
+    catch (e) { toast('Справочники недоступны: ' + e.message, 'err'); return; }
+  }
+  const op = opId ? DATA.operations.find(x => x.id === opId) : null;
+  const nextSeq = DATA.operations.length ? Math.max(...DATA.operations.map(o => o.seq)) + 5 : 5;
+  document.getElementById('wizTitle').textContent = op ? `Операция ${op.seq}: перерасчёт режимов` : 'Новая операция: мастер режимов резания';
+  document.getElementById('wizModal').style.display = 'flex';
+
+  const stored = op && op.params && op.params.input ? op.params.input : null;
+  CutWizard.mount(document.getElementById('wizHost'), {
+    mode: 'process',
+    batch: Math.max(1, DATA.batch_size || 1),
+    nextSeq,
+    initial: stored ? {
+      machine_id: stored.machine_id || '',
+      op: stored.op,
+      material_id: stored.material_id,
+      tool_code: stored.tool_code,
+      params: stored.params || {},
+      overrides: stored.overrides || {},
+      seq: op.seq,
+      name: op.name
+    } : { seq: nextSeq },
+    onSave: async (payload) => {
+      try {
+        if (op) await API.put(`/api/processes/${ID}/operations/${op.id}`, payload);
+        else await API.post(`/api/processes/${ID}/operations`, payload);
+        closeWizard();
+        await load();
+        toast('Операция сохранена', 'ok');
+      } catch (e) { toast(e.message, 'err'); }
+    }
+  });
+}
+function closeWizard() { document.getElementById('wizModal').style.display = 'none'; }
+
+// ============ Шапка / статус / удаление ============
 function editHead() {
   showModal(`
-    <h2>Изменить шапку</h2>
+    <h2>Карточка детали / сборки</h2>
     <form id="f">
-      <div class="field"><label>Название</label><input name="title" value="${escapeHtml(DATA.title)}" required></div>
-      <div class="field-row">
+      <div class="field"><label>Название ТП</label><input name="title" value="${escapeHtml(DATA.title)}" required></div>
+      <div class="field-row three">
         <div><label>Деталь</label><input name="part_name" value="${escapeHtml(DATA.part_name||'')}"></div>
         <div><label>Обозначение</label><input name="part_number" value="${escapeHtml(DATA.part_number||'')}"></div>
+        <div><label>№ чертежа</label><input name="drawing_no" value="${escapeHtml(DATA.drawing_no||'')}"></div>
+      </div>
+      <div class="field-row three">
+        <div><label>Материал (марка, ГОСТ)</label><input name="material" value="${escapeHtml(DATA.material||'')}"></div>
+        <div><label>Твёрдость / состояние</label><input name="hardness" value="${escapeHtml(DATA.hardness||'')}" placeholder="HB 197 / улучшение"></div>
+        <div><label>Заготовка</label><input name="blank_type" value="${escapeHtml(DATA.blank_type||'')}"></div>
       </div>
       <div class="field-row">
-        <div><label>Материал</label><input name="material" value="${escapeHtml(DATA.material||'')}"></div>
-        <div><label>Заготовка</label><input name="blank_type" value="${escapeHtml(DATA.blank_type||'')}"></div>
+        <div><label>Размер партии, шт</label><input type="number" min="1" name="batch_size" value="${DATA.batch_size || 1}"></div>
+        <div><label>Масса детали, кг</label><input type="number" step="any" name="mass_kg" value="${DATA.mass_kg ?? ''}"></div>
       </div>
       <div class="field"><label>Описание</label><textarea name="description">${escapeHtml(DATA.description||'')}</textarea></div>
       <div class="flex" style="justify-content:flex-end;gap:.5rem">
@@ -178,13 +267,37 @@ async function delProc() {
   catch (err) { toast(err.message, 'err'); }
 }
 
+// ============ Экспорт CSV (для Excel/1С) ============
+function exportCsv() {
+  const batch = Math.max(1, DATA.batch_size || 1);
+  const rows = [
+    ['№', 'Операция', 'Станок', 'Инструмент', 'Режимы', 'То, мин', 'Тв, мин', 'Тпз, мин', 'Тшт, мин', 'Тшт.к, мин'],
+    ...DATA.operations.map(o => [
+      o.seq, o.name, o.machine_name || o.equipment || '', o.tooling || '', regimeStr(o),
+      o.t_main ?? '', o.t_aux ?? '', o.t_pz ?? '', o.t_piece ?? '',
+      ((o.t_piece || 0) + (o.t_pz || 0) / batch).toFixed(3)
+    ]),
+    [],
+    ['ИТОГО', '', '', '', '', DATA.totals.t_main, DATA.totals.t_aux, DATA.totals.t_pz, DATA.totals.t_piece, DATA.totals.t_piece_calc],
+    ['Цикл на 1 деталь, мин', DATA.totals.cycle_part],
+    ['Цикл на партию ' + batch + ' шт, мин', DATA.totals.cycle_batch]
+  ];
+  const csv = '﻿' + rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `TP-${DATA.id}-operations.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ============ Ручная операция (старый редактор) ============
 function editOp(id) {
   const op = id ? DATA.operations.find(x => x.id === id) : null;
   const isNew = !op;
   const params = op ? (op.params || {}) : {};
   const nextSeq = DATA.operations.length ? Math.max(...DATA.operations.map(o => o.seq)) + 5 : 5;
   showModal(`
-    <h2>${isNew?'Новая операция':'Изменить операцию'}</h2>
+    <h2>${isNew?'Новая операция (ручная)':'Изменить операцию'}</h2>
     <form id="f">
       <div class="field-row three">
         <div><label>№ позиции</label><input type="number" step="5" name="seq" value="${op?.seq ?? nextSeq}"></div>
@@ -201,7 +314,11 @@ function editOp(id) {
       <div class="field-row three">
         <div><label>T основное, мин</label><input type="number" step="any" name="t_main" id="t_main" value="${op?.t_main ?? ''}"></div>
         <div><label>T вспомогат., мин</label><input type="number" step="any" name="t_aux" value="${op?.t_aux ?? 0}"></div>
-        <div><label></label><button type="button" class="btn sm" id="callCalc">Вызвать калькулятор →</button></div>
+        <div><label>Тпз, мин</label><input type="number" step="any" name="t_pz" value="${op?.t_pz ?? 0}"></div>
+      </div>
+      <div class="field-row">
+        <div></div>
+        <div style="text-align:right"><button type="button" class="btn sm" id="callCalc">Вызвать калькулятор →</button></div>
       </div>
       <div id="paramsBox"></div>
       <div class="field"><label>Примечания</label><textarea name="notes">${escapeHtml(op?.notes||'')}</textarea></div>
@@ -247,6 +364,7 @@ function editOp(id) {
     data.seq = Number(data.seq) || 1;
     data.t_main = Number(data.t_main) || 0;
     data.t_aux = Number(data.t_aux) || 0;
+    data.t_pz = Number(data.t_pz) || 0;
     const pj = document.getElementById('paramsJson');
     if (pj) {
       try { data.params = JSON.parse(pj.value || '{}'); }

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Операционная карта — SITE//TECHNO</title>
+<style>
+  /* Печатная форма: светлая тема, А4, оформление по мотивам ГОСТ 3.1404-86 / 3.1118-82 */
+  :root { --ink: #111; --line: #333; --dim: #555; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #e8e8e8; color: var(--ink);
+    font-family: 'Times New Roman', 'PT Serif', Georgia, serif; font-size: 12px; }
+  .toolbar {
+    position: sticky; top: 0; z-index: 10;
+    background: #1a1f2e; color: #d8e6f5;
+    padding: 10px 16px;
+    display: flex; gap: 10px; align-items: center;
+    font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px;
+  }
+  .toolbar button, .toolbar a {
+    background: #00c2cf; color: #04121a; border: none;
+    padding: 7px 16px; border-radius: 4px; font-weight: 600;
+    cursor: pointer; text-decoration: none; font-size: 13px;
+  }
+  .toolbar a.ghost { background: transparent; color: #8aa0bf; border: 1px solid #3a4763; }
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 16px auto;
+    background: #fff; padding: 12mm 10mm 14mm 18mm; /* слева поле под подшивку */
+    box-shadow: 0 6px 30px rgba(0,0,0,0.25);
+    border: 1px solid #bbb;
+  }
+  h1 { font-size: 16px; text-align: center; margin: 6px 0 2px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .doc-sub { text-align: center; color: var(--dim); font-size: 11px; margin-bottom: 10px; }
+  table { border-collapse: collapse; width: 100%; }
+  .frame td, .frame th { border: 1px solid var(--line); padding: 3px 6px; vertical-align: top; }
+  .frame th { background: #f2f2f2; font-weight: 700; text-align: center; font-size: 10.5px; }
+  .head-table td { font-size: 11.5px; }
+  .head-table .lbl { color: var(--dim); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .head-table .val { font-size: 12.5px; font-weight: 700; }
+  .ops td { font-size: 11px; }
+  .ops .num { text-align: center; white-space: nowrap; }
+  .ops .approved { background: #fcfcf5; min-width: 60px; }
+  .totals td { font-weight: 700; background: #f7f7f7; }
+  .sign-block { margin-top: 24px; font-size: 12px; }
+  .sign-row { display: flex; gap: 8px; align-items: flex-end; margin-top: 18px; }
+  .sign-row .role { width: 110px; font-weight: 700; }
+  .sign-line { flex: 1; border-bottom: 1px solid var(--ink); text-align: center; padding: 0 6px; min-width: 120px; }
+  .sign-cap { display: flex; gap: 8px; font-size: 9px; color: var(--dim); margin-top: 2px; }
+  .sign-cap span { flex: 1; text-align: center; min-width: 120px; }
+  .sign-cap .role-sp { width: 110px; }
+  .note { font-size: 10px; color: var(--dim); margin-top: 8px; }
+  .mono { font-family: 'Courier New', monospace; }
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none; }
+    .sheet { margin: 0; box-shadow: none; border: none; width: auto; min-height: 0; }
+    @page { size: A4; margin: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <a class="ghost" href="#" onclick="history.back();return false">← Назад</a>
+  <button onclick="window.print()">Печать / сохранить в PDF</button>
+  <span style="color:#8aa0bf">Файл → Печать → «Сохранить как PDF» — формат А4</span>
+</div>
+<div class="sheet" id="sheet"><div style="padding:40px;text-align:center;color:#777">Загрузка…</div></div>
+
+<script src="/js/api.js"></script>
+<script>
+const ID = Number(new URL(location.href).searchParams.get('id'));
+const fmtN = (v, p = 2) => (v === null || v === undefined || isNaN(v)) ? '—' : Number(v).toFixed(p);
+
+(async () => {
+  const user = await Auth.load();
+  if (!user) { location.href = '/login'; return; }
+  let data, settings = {};
+  try {
+    [data, settings] = await Promise.all([
+      API.get('/api/processes/' + ID),
+      API.get('/api/cutting/settings').catch(() => ({}))
+    ]);
+  } catch (e) {
+    document.getElementById('sheet').innerHTML = `<div style="padding:40px;text-align:center;color:#a00">${escapeHtml(e.message)}</div>`;
+    return;
+  }
+  render(data, settings);
+})();
+
+function regimeCell(o) {
+  const r = o.params && o.params.result;
+  if (!r) return '<span style="color:#777">—</span>';
+  const parts = [];
+  if (r.t != null) parts.push(`t=${r.t}`);
+  if (r.s != null) parts.push(`s=${r.s}`);
+  if (r.V != null) parts.push(`V=${r.V}`);
+  if (r.n != null) parts.push(`n=${r.n}`);
+  if (r.i != null && r.i > 1) parts.push(`i=${r.i}`);
+  return `<span class="mono">${parts.join('; ')}</span>`;
+}
+
+function render(d, s) {
+  const today = new Date().toLocaleDateString('ru-RU');
+  const batch = Math.max(1, d.batch_size || 1);
+  document.title = `Операционная карта — ${d.part_number || d.title}`;
+  document.getElementById('sheet').innerHTML = `
+    <table class="frame head-table">
+      <tr>
+        <td style="width:38%">
+          <div class="lbl">Предприятие</div>
+          <div class="val">${escapeHtml(s.company_name || '')}</div>
+          <div style="font-size:10px;color:var(--dim)">${escapeHtml(s.company_dept || '')}</div>
+        </td>
+        <td style="width:38%">
+          <div class="lbl">Документ</div>
+          <div class="val">Карта технологического процесса (операционная)</div>
+          <div style="font-size:10px;color:var(--dim)">по формам ГОСТ 3.1404-86, ГОСТ 3.1118-82</div>
+        </td>
+        <td>
+          <div class="lbl">№ документа</div>
+          <div class="val">ТП-${d.id}</div>
+          <div style="font-size:10px;color:var(--dim)">Дата: ${today}</div>
+        </td>
+      </tr>
+    </table>
+
+    <h1>${escapeHtml(d.title)}</h1>
+    <div class="doc-sub">Статус: ${d.status === 'approved' ? 'УТВЕРЖДЁН' : d.status === 'review' ? 'НА НОРМИРОВАНИИ' : 'ЧЕРНОВИК'}</div>
+
+    <table class="frame head-table" style="margin-bottom:10px">
+      <tr>
+        <td><div class="lbl">Деталь / сборка</div><div class="val">${escapeHtml(d.part_name || '—')}</div></td>
+        <td><div class="lbl">Обозначение</div><div class="val">${escapeHtml(d.part_number || '—')}</div></td>
+        <td><div class="lbl">№ чертежа</div><div class="val">${escapeHtml(d.drawing_no || '—')}</div></td>
+        <td><div class="lbl">Партия, шт</div><div class="val">${batch}</div></td>
+      </tr>
+      <tr>
+        <td><div class="lbl">Материал</div><div class="val">${escapeHtml(d.material || '—')}</div></td>
+        <td><div class="lbl">Твёрдость / состояние</div><div class="val">${escapeHtml(d.hardness || '—')}</div></td>
+        <td><div class="lbl">Заготовка</div><div class="val">${escapeHtml(d.blank_type || '—')}</div></td>
+        <td><div class="lbl">Масса, кг</div><div class="val">${d.mass_kg ?? '—'}</div></td>
+      </tr>
+    </table>
+
+    <table class="frame ops">
+      <thead>
+        <tr>
+          <th style="width:28px">№ оп.</th>
+          <th>Наименование операции</th>
+          <th style="width:110px">Станок (модель)</th>
+          <th style="width:100px">Инструмент</th>
+          <th style="width:150px">Режимы резания<br>(t мм; s; V м/мин; n об/мин)</th>
+          <th style="width:44px">То, мин</th>
+          <th style="width:44px">Тв, мин</th>
+          <th style="width:46px">Тпз, мин</th>
+          <th style="width:50px">Тшт (расч.), мин</th>
+          <th style="width:60px">Тшт (утверждено)*</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${d.operations.map(o => `
+          <tr>
+            <td class="num">${String(o.seq).padStart(3, '0')}</td>
+            <td>${escapeHtml(o.name)}${o.notes ? `<div style="font-size:9px;color:var(--dim)">${escapeHtml(o.notes)}</div>` : ''}</td>
+            <td>${escapeHtml(o.machine_name || o.equipment || '—')}</td>
+            <td>${escapeHtml(o.tooling || '—')}</td>
+            <td>${regimeCell(o)}</td>
+            <td class="num">${fmtN(o.t_main, 3)}</td>
+            <td class="num">${fmtN(o.t_aux, 2)}</td>
+            <td class="num">${fmtN(o.t_pz, 0)}</td>
+            <td class="num">${fmtN(o.t_piece, 3)}</td>
+            <td class="approved"></td>
+          </tr>`).join('')}
+        <tr class="totals">
+          <td colspan="5" style="text-align:right">ИТОГО:</td>
+          <td class="num">${fmtN(d.totals.t_main, 3)}</td>
+          <td class="num">${fmtN(d.totals.t_aux, 2)}</td>
+          <td class="num">${fmtN(d.totals.t_pz, 0)}</td>
+          <td class="num">${fmtN(d.totals.t_piece, 3)}</td>
+          <td class="approved"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <table class="frame" style="margin-top:8px">
+      <tr>
+        <td><b>Σ Тшт.к на деталь:</b> <span class="mono">${fmtN(d.totals.t_piece_calc, 3)} мин</span></td>
+        <td><b>Время цикла на 1 деталь:</b> <span class="mono">${fmtN(d.totals.cycle_part, 3)} мин</span></td>
+        <td><b>Время цикла на партию (${batch} шт):</b> <span class="mono">${fmtN(d.totals.cycle_batch, 1)} мин ≈ ${fmtN(d.totals.cycle_batch / 60, 2)} ч</span></td>
+      </tr>
+    </table>
+
+    <div class="note">* Графа «Тшт (утверждено)» заполняется нормировщиком от руки по результатам проверки на рабочих местах.</div>
+
+    <div class="sign-block">
+      <div class="sign-row">
+        <div class="role">Разработал</div>
+        <div class="sign-line">${escapeHtml(s.developer_name || '')}</div>
+        <div class="sign-line"></div>
+        <div class="sign-line" style="max-width:110px"></div>
+      </div>
+      <div class="sign-cap"><span class="role-sp"></span><span>Ф.И.О. (технолог)</span><span>подпись</span><span style="max-width:110px">дата</span></div>
+
+      <div class="sign-row">
+        <div class="role">Нормировал</div>
+        <div class="sign-line">${escapeHtml(s.rater_name || '')}</div>
+        <div class="sign-line"></div>
+        <div class="sign-line" style="max-width:110px"></div>
+      </div>
+      <div class="sign-cap"><span class="role-sp"></span><span>Ф.И.О. (нормировщик)</span><span>подпись</span><span style="max-width:110px">дата</span></div>
+
+      <div class="sign-row">
+        <div class="role">Утвердил</div>
+        <div class="sign-line">${escapeHtml(s.approver_name || '')}</div>
+        <div class="sign-line"></div>
+        <div class="sign-line" style="max-width:110px"></div>
+      </div>
+      <div class="sign-cap"><span class="role-sp"></span><span>Ф.И.О. (начальник БТиЗ)</span><span>подпись</span><span style="max-width:110px">дата</span></div>
+    </div>
+  `;
+}
+</script>
+</body>
+</html>

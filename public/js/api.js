@@ -75,9 +75,12 @@ async function renderTopbar(activeKey) {
   if (!tb) return user;
   const links = [
     { k: 'home',        href: '/',           label: 'Главная' },
+    { k: 'cutting',     href: '/cutting',     label: 'Режимы резания' },
     { k: 'calculators', href: '/calculators', label: 'Калькуляторы' },
     { k: 'processes',   href: '/processes',   label: 'Техпроцессы' },
-    { k: 'materials',   href: '/materials',   label: 'Материалы' }
+    { k: 'machines',    href: '/machines',    label: 'Станки' },
+    { k: 'materials',   href: '/materials',   label: 'Материалы' },
+    { k: 'references',  href: '/references',  label: 'Справочники' }
   ];
   if (user && (user.permissions.includes('admin.panel') ||
                user.permissions.includes('users.read') ||

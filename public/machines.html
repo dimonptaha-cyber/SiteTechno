@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Станки — SITE//TECHNO</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/techno.css" />
+</head>
+<body>
+<div class="topbar" id="topbar"></div>
+<div class="container">
+  <div style="font-family:var(--mono);color:var(--text-mute);letter-spacing:.25em;font-size:.78rem">
+    &gt; MACHINES // PASSPORTS
+  </div>
+  <div class="flex between" style="flex-wrap:wrap">
+    <h1 style="margin-bottom:.2rem">Справочник станков</h1>
+    <button class="btn primary" id="addBtn" style="display:none">+ Добавить станок</button>
+  </div>
+  <p class="muted" style="max-width:860px;margin-top:0">
+    Паспортные данные заполняются по документации станка — от них зависит корректность
+    автоподбора режимов. Карточки со значениями по умолчанию помечены как «паспорт не сверён».
+  </p>
+  <div id="list"><div class="empty">Загрузка…</div></div>
+</div>
+
+<div id="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:200;align-items:center;justify-content:center">
+  <div class="card" style="width:min(860px,94vw);max-height:92vh;overflow:auto" id="modalBody"></div>
+</div>
+
+<script src="/js/api.js"></script>
+<script>
+let MACHINES = [], DEFS = null, USER = null;
+const GROUP_ORDER = ['turning', 'milling', 'drilling', 'grinding'];
+
+(async () => {
+  USER = await renderTopbar('machines');
+  if (!USER) { location.href = '/login'; return; }
+  if (Auth.has('machines.write')) document.getElementById('addBtn').style.display = '';
+  document.getElementById('addBtn').onclick = () => editMachine(null);
+  try { DEFS = await API.get('/api/cutting/defs'); } catch { DEFS = null; }
+  await load();
+})();
+
+async function load() {
+  try { MACHINES = await API.get('/api/machines'); render(); }
+  catch (e) { document.getElementById('list').innerHTML = `<div class="empty">${escapeHtml(e.message)}</div>`; }
+}
+
+function fmtRange(a, b, unit) {
+  if (a == null && b == null) return '—';
+  return `${a ?? '?'}…${b ?? '?'} ${unit}`;
+}
+
+function render() {
+  const canWrite = Auth.has('machines.write');
+  const host = document.getElementById('list');
+  host.innerHTML = GROUP_ORDER.map(g => {
+    const list = MACHINES.filter(m => m.machine_group === g);
+    if (!list.length) return '';
+    const gi = DEFS ? DEFS.machine_groups[g] : { label: g, icon: g };
+    return `
+      <h2 style="margin-top:1.4rem">${gi.label}</h2>
+      <div class="machine-card-grid">
+        ${list.map(m => `
+          <div class="card">
+            <div class="flex between">
+              <span class="machine-icon ${m.machine_group}">${gi.icon}</span>
+              ${m.passport_verified
+                ? '<span class="badge ok">паспорт сверён</span>'
+                : '<span class="badge warn">паспорт не сверён</span>'}
+            </div>
+            <h3 style="margin:.6rem 0 .2rem">${escapeHtml(m.name)}</h3>
+            <div class="muted" style="font-size:.85rem">${escapeHtml(m.subtype || '')} ${m.cnc_system ? '· ЧПУ ' + escapeHtml(m.cnc_system) : ''}</div>
+            <table style="margin:.6rem 0;font-size:.8rem">
+              <tr><td class="muted">n, об/мин</td><td class="right mono">${fmtRange(m.n_min, m.n_max, '')}</td></tr>
+              <tr><td class="muted">Мощность</td><td class="right mono">${m.power_kw ?? '—'} кВт</td></tr>
+              <tr><td class="muted">Позиций инстр.</td><td class="right mono">${m.tool_positions ?? '—'}</td></tr>
+              <tr><td class="muted">Операций доступно</td><td class="right mono">${m.ops.length}</td></tr>
+            </table>
+            <div class="flex" style="gap:.4rem;flex-wrap:wrap">
+              <button class="btn sm" onclick="editMachine(${m.id})">${canWrite ? 'Паспорт' : 'Просмотр'}</button>
+              ${canWrite ? `<button class="btn sm ghost" onclick="dupMachine(${m.id})">Дублировать</button>
+              <button class="btn sm danger" onclick="delMachine(${m.id})">×</button>` : ''}
+            </div>
+          </div>`).join('')}
+      </div>`;
+  }).join('') || '<div class="empty">Станков нет</div>';
+}
+
+function editMachine(id) {
+  const m = id ? MACHINES.find(x => x.id === id) : null;
+  const canWrite = Auth.has('machines.write');
+  const ro = canWrite ? '' : 'disabled';
+  const allOps = DEFS ? Object.entries(DEFS.op_defs) : [];
+  const v = (x) => x === null || x === undefined ? '' : x;
+  showModal(`
+    <h2>${m ? 'Паспорт станка' : 'Новый станок'}</h2>
+    <form id="f">
+      <div class="field-row three">
+        <div><label>Модель / наименование *</label><input name="name" value="${escapeHtml(m?.name || '')}" required ${ro}></div>
+        <div><label>Группа станка *</label>
+          <select name="machine_group" id="mGroup" ${ro}>
+            ${GROUP_ORDER.map(g => `<option value="${g}" ${m?.machine_group === g ? 'selected' : ''}>${DEFS ? DEFS.machine_groups[g].label : g}</option>`).join('')}
+          </select></div>
+        <div><label>Тип / исполнение</label><input name="subtype" value="${escapeHtml(m?.subtype || '')}" ${ro}></div>
+      </div>
+      <div class="field-row three">
+        <div><label>Система ЧПУ</label><input name="cnc_system" value="${escapeHtml(m?.cnc_system || '')}" ${ro}></div>
+        <div><label>n min, об/мин</label><input type="number" step="any" name="n_min" value="${v(m?.n_min)}" ${ro}></div>
+        <div><label>n max, об/мин</label><input type="number" step="any" name="n_max" value="${v(m?.n_max)}" ${ro}></div>
+      </div>
+      <div class="field-row three">
+        <div><label>Мощность привода, кВт</label><input type="number" step="any" name="power_kw" value="${v(m?.power_kw)}" ${ro}></div>
+        <div><label>Макс. крутящий момент, Н·м</label><input type="number" step="any" name="torque_nm" value="${v(m?.torque_nm)}" ${ro}></div>
+        <div><label>Точность позиц., мкм</label><input type="number" step="any" name="accuracy_um" value="${v(m?.accuracy_um)}" ${ro}></div>
+      </div>
+      <div class="field-row three">
+        <div><label>Подача min</label><input type="number" step="any" name="feed_min" value="${v(m?.feed_min)}" ${ro}></div>
+        <div><label>Подача max</label><input type="number" step="any" name="feed_max" value="${v(m?.feed_max)}" ${ro}></div>
+        <div><label>Ед. подачи</label>
+          <select name="feed_unit" ${ro}>
+            <option value="mm_rev" ${m?.feed_unit === 'mm_rev' ? 'selected' : ''}>мм/об</option>
+            <option value="mm_min" ${m?.feed_unit === 'mm_min' ? 'selected' : ''}>мм/мин</option>
+          </select></div>
+      </div>
+      <div class="field-row three">
+        <div><label>Ход X, мм</label><input type="number" step="any" name="travel_x" value="${v(m?.travel_x)}" ${ro}></div>
+        <div><label>Ход Y, мм</label><input type="number" step="any" name="travel_y" value="${v(m?.travel_y)}" ${ro}></div>
+        <div><label>Ход Z, мм</label><input type="number" step="any" name="travel_z" value="${v(m?.travel_z)}" ${ro}></div>
+      </div>
+      <div class="field-row three">
+        <div><label>Макс. диаметр/размер, мм</label><input type="number" step="any" name="max_diameter" value="${v(m?.max_diameter)}" ${ro}></div>
+        <div><label>Число позиций инструмента</label><input type="number" name="tool_positions" value="${v(m?.tool_positions)}" ${ro}></div>
+        <div><label>Прим. к размерам</label><input name="max_size_note" value="${escapeHtml(m?.max_size_note || '')}" ${ro}></div>
+      </div>
+      <div class="field"><label>Доступные виды операций</label>
+        <div class="op-pick" id="opsPick">
+          ${allOps.map(([code, d]) => `
+            <label class="op-chip ${m?.ops?.includes(code) ? 'active' : ''}" style="display:inline-flex;gap:.35rem;align-items:center">
+              <input type="checkbox" data-opcode="${code}" ${m?.ops?.includes(code) ? 'checked' : ''} ${ro} style="width:auto;display:none">
+              ${d.label}
+            </label>`).join('')}
+        </div>
+      </div>
+      <div class="field"><label>Примечания (опции: ось C, приводной инструмент, СОЖ и т.д.)</label>
+        <textarea name="notes" ${ro}>${escapeHtml(m?.notes || '')}</textarea></div>
+      <div class="field">
+        <label style="display:flex;gap:.5rem;align-items:center;cursor:pointer">
+          <input type="checkbox" name="passport_verified" ${m?.passport_verified ? 'checked' : ''} ${ro} style="width:auto">
+          Паспортные данные сверены с документацией станка
+        </label>
+      </div>
+      <div class="flex" style="justify-content:flex-end;gap:.5rem">
+        <button type="button" class="btn ghost" onclick="closeModal()">Закрыть</button>
+        ${canWrite ? `<button class="btn primary">${m ? 'Сохранить' : 'Создать'}</button>` : ''}
+      </div>
+    </form>`);
+
+  document.querySelectorAll('#opsPick .op-chip').forEach(chip => {
+    chip.onclick = e => {
+      if (!canWrite) return;
+      e.preventDefault();
+      const cb = chip.querySelector('input');
+      cb.checked = !cb.checked;
+      chip.classList.toggle('active', cb.checked);
+    };
+  });
+
+  document.getElementById('f').onsubmit = async e => {
+    e.preventDefault();
+    if (!canWrite) return;
+    const fd = new FormData(e.target);
+    const data = Object.fromEntries(fd.entries());
+    data.passport_verified = e.target.passport_verified.checked ? 1 : 0;
+    data.ops = [...document.querySelectorAll('#opsPick input[data-opcode]')]
+      .filter(cb => cb.checked).map(cb => cb.dataset.opcode);
+    try {
+      if (m) await API.put('/api/machines/' + m.id, data);
+      else await API.post('/api/machines', data);
+      closeModal(); await load(); toast('Сохранено', 'ok');
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+async function dupMachine(id) {
+  try { await API.post(`/api/machines/${id}/duplicate`); await load(); toast('Карточка продублирована', 'ok'); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+async function delMachine(id) {
+  const m = MACHINES.find(x => x.id === id);
+  if (!confirm(`Удалить станок «${m?.name}»?`)) return;
+  try { await API.del('/api/machines/' + id); await load(); toast('Удалено', 'ok'); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+function showModal(html) {
+  const m = document.getElementById('modal');
+  m.style.display = 'flex';
+  document.getElementById('modalBody').innerHTML = html;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+}
+function closeModal() { document.getElementById('modal').style.display = 'none'; }
+</script>
+</body>
+</html>

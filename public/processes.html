@@ -50,7 +50,7 @@ function render() {
     [p.title, p.part_name, p.part_number, p.material].some(s => (s||'').toLowerCase().includes(q)));
   if (!list.length) { document.getElementById('tbl').innerHTML = '<div class="empty">Нет ТП</div>'; return; }
   document.getElementById('tbl').innerHTML = `<table>
-    <thead><tr><th>#</th><th>Название</th><th>Деталь</th><th>Обозн.</th><th>Материал</th><th>Заготовка</th><th>Автор</th><th>Статус</th><th>Обновл.</th><th></th></tr></thead>
+    <thead><tr><th>#</th><th>Название</th><th>Деталь</th><th>Обозн.</th><th>Материал</th><th>Заготовка</th><th>Партия</th><th>Автор</th><th>Статус</th><th>Обновл.</th><th></th></tr></thead>
     <tbody>${list.map(p => `
       <tr>
         <td>${p.id}</td>
@@ -59,6 +59,7 @@ function render() {
         <td>${escapeHtml(p.part_number||'—')}</td>
         <td>${escapeHtml(p.material||'—')}</td>
         <td>${escapeHtml(p.blank_type||'—')}</td>
+        <td>${p.batch_size || 1} шт</td>
         <td>${escapeHtml(p.owner_name)}</td>
         <td><span class="badge ${p.status==='approved'?'ok':p.status==='review'?'warn':''}">${p.status}</span></td>
         <td>${escapeHtml((p.updated_at||'').slice(0,16))}</td>
@@ -77,8 +78,13 @@ function create() {
         <div><label>Обозначение</label><input name="part_number"></div>
       </div>
       <div class="field-row">
-        <div><label>Материал</label><input name="material"></div>
+        <div><label>Материал (марка, ГОСТ)</label><input name="material"></div>
         <div><label>Тип заготовки</label><input name="blank_type" placeholder="прокат / поковка / отливка / лист"></div>
+      </div>
+      <div class="field-row three">
+        <div><label>№ чертежа</label><input name="drawing_no"></div>
+        <div><label>Твёрдость / состояние</label><input name="hardness" placeholder="HB 197"></div>
+        <div><label>Партия, шт</label><input type="number" min="1" name="batch_size" value="1"></div>
       </div>
       <div class="field"><label>Описание</label><textarea name="description"></textarea></div>
       <div class="flex" style="justify-content:flex-end;gap:.5rem">
